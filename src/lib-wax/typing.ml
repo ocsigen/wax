@@ -285,19 +285,46 @@ module Error = struct
          "Cannot determine the type of this expression, which is needed to \
           compile this operation.")
 
-  (* A packed ([i8]/[i16]) array or field read whose signedness was never
-     resolved: WebAssembly has no unsigned-by-default read of a packed value
-     ([array.get]/[struct.get] on one is invalid — only the [_s]/[_u] forms
-     exist), so the value cannot take the [i32] default an omitted annotation
-     would give it. The Wasm validator's mirror of this is its
-     "cannot be used on packed arrays" rejection; without this the typer
-     accepted the binding and the conversion produced a module that failed
-     its own validation (a wax-mutation-fuzzer finding). *)
-  let packed_read_needs_signedness context ~location =
+  (* A narrow ([i8]/[i16]) read whose signedness was never resolved: a packed
+     array element or struct field, or a narrow memory load. Every such read
+     needs an explicit [as iN_s]/[as iN_u] (the language docs' "no implicit
+     widening"), so the value cannot take the [i32] default an omitted
+     annotation would give it. For a packed read WebAssembly has no
+     unsigned-by-default form to fall back on anyway ([array.get]/[struct.get]
+     on one is invalid); the Wasm validator's mirror of that is its "cannot be
+     used on packed arrays" rejection. An atomic narrow load ([atomic]) only
+     zero-extends, so its hint names [as iN_u] alone. [index] numbers the value
+     among several bound together, as in [expression_type_mismatch]. *)
+  let narrow_read_needs_signedness ?index ~atomic context ~location =
     report context ~location
+      ~hint:
+        (if atomic then
+           (text "An atomic load only zero-extends: write" ++ kw "as i32_u")
+           ^^ text "."
+         else
+           text "Write" ++ kw "as i32_s" ++ text "to sign-extend, or"
+           ++ kw "as i32_u" ++ text "to zero-extend.")
+      (match index with
+      | None -> text "An 8- or 16-bit read must say whether it is signed."
+      | Some k ->
+          text "Value" ++ Message.int k
+          ++ text
+               "of this expression is an 8- or 16-bit read, which must say \
+                whether it is signed.")
+
+  (* The same, for a block whose omitted result type would be inferred from
+     such a read: the block cannot carry an [i8]/[i16] result, so the cast goes
+     on the read inside it. The hint names only [as i32_u], which every narrow
+     read accepts (an atomic one has no [as i32_s]). *)
+  let narrow_block_result_needs_signedness context ~location =
+    report context ~location
+      ~hint:
+        (text "Cast the read inside the block, for instance with"
+         ++ kw "as i32_u"
+        ^^ text ".")
       (text
-         "This value is read from a packed (i8/i16) array or field; specify \
-          the sign extension with 'as i32_s' or 'as i32_u'.")
+         "This block's value is an 8- or 16-bit read, which must say whether \
+          it is signed.")
 
   (* A struct literal omitted its type name in a position where the expected
      type does not pin an exact struct type, so the type cannot be inferred. *)
@@ -3151,6 +3178,23 @@ let atomic_narrow_load_width ctx e =
       | _ -> None)
   | _ -> None
 
+(* The results a non-trailing statement [i'] leaves on the stack, with a
+   narrow read ([m.load8(p);], left for a later hole to take) reported: like a
+   bound one, it must say whether it is signed where it is made, since the
+   stack carries no [i8]/[i16] value. It is replaced by an [Error] poison so
+   the hole that takes it does not report it again. *)
+let statement_results ctx (i' : _ instr) =
+  Array.map
+    (fun ty ->
+      match Cell.get ty with
+      | Int8 | Int16 ->
+          Error.narrow_read_needs_signedness ctx.diagnostics
+            ~location:(snd i'.info)
+            ~atomic:(Option.is_some (atomic_narrow_load_width ctx i'));
+          Cell.make Error
+      | _ -> ty)
+    (fst i'.info)
+
 (* Check the operands of an integer (resp. float) binary operator and return
    the unified result-type cell — the two operand cells are merged on success,
    so the caller takes [typ1] as the operator's result type. *)
@@ -3553,22 +3597,7 @@ let report_uninitialized ctx idx =
    [simplify] finds redundant (it equals what the value would infer to on its
    own) is dropped, so Wax printed back from Wasm omits it. Used for both the
    single-value form and each name of a multi-value [let]. *)
-(* Whether the value's own printed form is a packed AGGREGATE read — an
-   array/struct access on an [i8]/[i16] element or field. Only those require an
-   explicit signedness ([as i32_s]/[as i32_u], see the language docs: "no
-   implicit widening"); a narrow MEMORY load ([mem.load8], the atomic loads)
-   carries the same [Int8]/[Int16] cell but legitimately defaults to the
-   unsigned read when the cast is omitted, so the CELL alone cannot make the
-   distinction. Shallow on purpose: a [Labelled] wrapper is looked through, an
-   exotic join that keeps a packed type is left to the compiled module's own
-   validation. *)
-let rec packed_aggregate_source (i : _ instr) =
-  match i.desc with
-  | ArrayGet _ | StructGet _ -> true
-  | Labelled (_, e) -> packed_aggregate_source e
-  | _ -> false
-
-let bind_let_value ?init ctx ~location result_ty (name, typ) =
+let bind_let_value ?init ?index ctx ~location result_ty (name, typ) =
   match typ with
   | Some typ ->
       (* The type the value would take on its own, captured before
@@ -3595,16 +3624,20 @@ let bind_let_value ?init ctx ~location result_ty (name, typ) =
       let redundant = redundant && not (is_alias typ) in
       ((name, if ctx.simplify && redundant then None else Some typ), redundant)
   | None ->
-      (* A packed AGGREGATE read bound (or dropped: [name] may be anonymous)
-         without a signedness: WebAssembly has no unsigned-by-default
-         [array.get]/[struct.get] on a packed element or field, so the i32
-         default the omitted annotation gives it below has no lowering — the
-         typer used to accept it and the conversion failed its own output
-         validation (a wax-mutation-fuzzer under-reject finding). The cell is
-         still resolved below so the report does not cascade. *)
-      (match (init, Cell.get result_ty) with
-      | Some init, (Int8 | Int16) when packed_aggregate_source init ->
-          Error.packed_read_needs_signedness ctx.diagnostics ~location
+      (* A narrow read bound (or dropped: [name] may be anonymous) without a
+         signedness, whatever carried it here (directly, or through a block, a
+         branch, a hole or a tuple): its [Int8]/[Int16] type would take the i32
+         default below, which the language does not allow (and which a packed
+         read has no lowering for). [init] only refines the hint for an atomic
+         load. The cell is still resolved below so the report does not
+         cascade. *)
+      (match Cell.get result_ty with
+      | Int8 | Int16 ->
+          Error.narrow_read_needs_signedness ?index ctx.diagnostics ~location
+            ~atomic:
+              (match init with
+              | Some init -> Option.is_some (atomic_narrow_load_width ctx init)
+              | None -> false)
       | _ -> ());
       Option.iter
         (fun name ->
@@ -8243,8 +8276,16 @@ and type_let ctx i =
                   if idx < Array.length result_types then result_types.(idx)
                   else Cell.make Error
                 in
+                (* A parenthesized list of one-value expressions gives each
+                   name its own initializer. *)
+                let init =
+                  match i'.desc with
+                  | Sequence l when List.length l = n -> Some (List.nth l idx)
+                  | _ -> None
+                in
                 let binding', redundant =
-                  bind_let_value ctx ~location:(snd i'.info) result_ty binding
+                  bind_let_value ?init ~index:(idx + 1) ctx
+                    ~location:(snd i'.info) result_ty binding
                 in
                 (* Suggest dropping a redundant annotation in a tuple binding
                    ([let (a: t, b) = e] -> [let (a, b) = e]). The span after this
@@ -11624,7 +11665,13 @@ and block_contents ctx results l =
                   };
                 ]
         | _ -> ());
-        let st_after, () = push_results ~loc:i.info (fst i'.info) st_after in
+        (* Only a value a later statement can take needs the check: a trailing
+           one meets its consumer (the block's result, or the function's). *)
+        let st_after, () =
+          push_results ~loc:i.info
+            (if r = [] then fst i'.info else statement_results ctx i')
+            st_after
+        in
         (* The fall-through is the tail's; propagate its re-inference. *)
         let st_after, (r', reinfer) = block_contents ctx results r st_after in
         (st_after, (merge_let_tuple ctx i' r', reinfer))
@@ -11856,7 +11903,25 @@ and report_exact_mismatches ctx ~location ~result exacts =
 and finalize_inferred ?(needed = false) ?(exacts = []) ?(natural = []) ?location
     ctx typ ~inferred =
   if typ.results = [||] then
+    (* A narrow read reaching the block's end uncast would take the i32 default
+       below, which the language does not allow (see
+       [narrow_read_needs_signedness]). *)
+    let narrow =
+      match (inferred, location) with
+      | Some ty, Some location -> (
+          match Cell.get ty with
+          | Int8 | Int16 ->
+              Error.narrow_block_result_needs_signedness ctx.diagnostics
+                ~location;
+              true
+          | _ -> false)
+      | _ -> false
+    in
     match Option.bind inferred (resolve_omitted_valtype ctx) with
+    | Some iv when narrow ->
+        (* Reported: the block keeps the i32 it would have defaulted to, and
+           its value is poison, so a cast on it does not report again. *)
+        ([| Cell.make Error |], { typ with results = [| declared_form iv |] })
     | Some iv ->
         (* The inferred result pins a flexible exact, so only a concrete exact of a
            different type is unsound; without an annotation there is nothing to make

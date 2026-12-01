@@ -484,7 +484,7 @@ Loads and stores are method calls on a [memory](module_fields.md#memories). The 
 | `i32.store16` or `i64.store16` (by `v`'s type) | `m.store16(p, v)` |
 | `i64.store` / `f64.store` | `m.store64(p, v)` / `m.storef64(p, v)` |
 
-A bare narrow load (`m.load8(p)` with no cast) defaults to unsigned `i32`, like `array.get_u`. The store value's `i32`/`i64` type is inferred from the operand.
+A narrow load always needs its cast, written on the load itself: a bare `m.load8(p)` is an error, as is a bare read of a packed array element or struct field. The store value's `i32`/`i64` type is inferred from the operand.
 
 The `offset` and `align` of the access (both constant integers) are optional labelled arguments, written after the operands in either order:
 

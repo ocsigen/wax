@@ -76,8 +76,8 @@ namespace members:
 
 memory / table methods:
   memory (78)
-    load8                    fn(i32, offset?: int, align?: int) -> i32 ok
-    load16                   fn(i32, offset?: int, align?: int) -> i32 ok
+    load8                    fn(i32, offset?: int, align?: int) -> i8 ok
+    load16                   fn(i32, offset?: int, align?: int) -> i16 ok
     load32                   fn(i32, offset?: int, align?: int) -> i32 ok
     load64                   fn(i32, offset?: int, align?: int) -> i64 ok
     loadf32                  fn(i32, offset?: int, align?: int) -> f32 ok

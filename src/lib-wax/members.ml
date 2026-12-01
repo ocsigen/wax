@@ -333,8 +333,8 @@ let memory_method_candidates ~addr_name =
       (Printf.sprintf "fn(%s, %s, offset?: int, align?: int) -> ()" addr_name v)
   in
   [
-    load "load8" "i32";
-    load "load16" "i32";
+    load "load8" "i8";
+    load "load16" "i16";
     load "load32" "i32";
     load "load64" "i64";
     load "loadf32" "f32";

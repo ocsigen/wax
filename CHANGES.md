@@ -16,6 +16,11 @@ grammar keeps none, and both are versioned independently of the toolchain.
   `'h: do { try { throw e(); } catch [e & -> 'h] }` as a call argument, a
   binding's initializer or a function's value. It was accepted only as an
   operand of `resume`, `suspend` or `cont.bind`.
+- A narrow memory load now needs a cast saying whether it is signed, as a
+  packed array or struct read already did: write `m.load8(p) as i32_u` (or
+  `as i32_s`), not `let v = m.load8(p)`. A bare load used to be read as
+  unsigned when nothing else gave it a type, yet was rejected where an `i32`
+  was expected. Code relying on that default needs the cast added.
 
 ### Warnings
 
@@ -78,6 +83,15 @@ grammar keeps none, and both are versioned independently of the toolchain.
 
 ### Fixes
 
+- `m.load8(p); _ as i64_s` ignored the signed cast on the hole and read the
+  byte 0xFF as 255 instead of -1. An 8- or 16-bit read left on the stack for a
+  hole is now rejected until it says whether it is signed, which also removes
+  an internal error on `m.load8(p); _ as i32_s` and on the same form with a
+  packed array or struct read.
+- A packed array element or struct field read without a signedness is now
+  rejected when it reaches a binding through a block, a branch to a label or
+  a multi-value `let`, as it already was when bound directly. It used to pass
+  `wax check` and then make the conversion fail on its own output.
 - A block whose result type is left unwritten now takes it from a
   `br_on_non_null` whose operand is known only as a reference, such as
   `null!`. The block was inferred to return no value, so decompiling some

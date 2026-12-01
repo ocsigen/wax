@@ -309,8 +309,21 @@ let () =
           String.concat ", " (List.map arg_for (params_of c.member_detail))
         in
         let call = Printf.sprintf "%s.%s(%s)" recv c.member_name args in
+        (* A narrow load's raw [i8]/[i16] result needs a signedness. *)
+        let ends_with suf d =
+          String.length d >= String.length suf
+          && String.sub d
+               (String.length d - String.length suf)
+               (String.length suf)
+             = suf
+        in
         let body =
-          if is_void c then call ^ ";" else Printf.sprintf "_ = %s;" call
+          if is_void c then call ^ ";"
+          else if
+            ends_with "-> i8" c.member_detail
+            || ends_with "-> i16" c.member_detail
+          then Printf.sprintf "_ = %s as i32_u;" call
+          else Printf.sprintf "_ = %s;" call
         in
         Printf.printf "    %-24s %-36s %s\n" c.member_name c.member_detail
           (match error_count (fixture body) with
