@@ -4583,7 +4583,13 @@ let lint_ref_cast ?operand_location ?(upcast_fixable = true) ctx ~location
               | _ -> None
             in
             Error.upcast ?edit ctx.diagnostics ~location
-              ~ascription:(Option.map fst ascription)
+              ~ascription:
+                (* Quoted in the hint only when it reads on one short line. *)
+                (match ascription with
+                | Some (a, _)
+                  when String.length a <= 40 && not (String.contains a '\n') ->
+                    Some a
+                | _ -> None)
         | _ -> redundant_cast ())
   | ( Valtype { typ = Ref { typ = op_src; _ }; internal = Ref op; _ },
       Valtype { internal = I32 | I64; _ } )
@@ -7579,8 +7585,9 @@ and type_arith ctx i =
       return_expression i (UnOp (op, i')) ty
   | _ -> assert false (* only invoked on BinOp/UnOp *)
 
-and type_cast ctx i =
-  (* Type casts ([e as t]) and type tests ([e is t]). *)
+and type_cast ?(pin = false) ctx i =
+  (* Type casts ([e as t]) and type tests ([e is t]). [pin] marks a cast
+     standing for a type pin of [From_wasm] (see the ascription arm below). *)
   match i.desc with
   | Cast (i', Ascribed t)
     when (ctx.simplify || ctx.faithful)
@@ -7596,7 +7603,7 @@ and type_cast ctx i =
          dropped exactly as the equivalent cast would be, and a kept one stays
          an ascription, which lowers to no instruction. *)
       let pin : Ast.casttype = Valtype t in
-      let* r = type_cast ctx { i with desc = Cast (i', pin) } in
+      let* r = type_cast ~pin:true ctx { i with desc = Cast (i', pin) } in
       (* Only the pin itself is spelled back as an ascription: when it is
          dropped, [r] is its operand, which may be a cast of the source. *)
       match r.desc with
@@ -7668,6 +7675,14 @@ and type_cast ctx i =
         return { i' with info = ([| ty |], snd i'.info) }
       else return_expression i (Cast (i', typ)) ty
   | Cast (i', typ) ->
+      (* Whether this cast may be a type pin of [From_wasm] rather than a cast
+         of the module: a delegated ascription is one ([pin]); a cast of a hole
+         or an untyped [select] may be either, as a pin on such an operand stays
+         a cast; a reference cast of any other value is the module's own, and
+         is kept even when the types make it redundant. *)
+      let operand_adaptive =
+        match i'.desc with Hole | Select _ -> true | _ -> false
+      in
       (* An inner cast [(e as t) as u] that [simplify]/[--faithful] would drop as
          redundant, but which is load-bearing: dropping the NODE collapses the
          PRINTED form to [e as u], and a re-parse then re-defaults [e] and loses
@@ -8110,7 +8125,10 @@ and type_cast ctx i =
            it). This is only reachable on the from-Wasm paths: a hand-written
            cast is not simplified, and a failed one exits on the diagnostic. *)
         (not poisoned)
-        && (ctx.simplify || (ctx.faithful && target_nullable_ref))
+        && (match Cell.get ty with
+          | Valtype { typ = Ref _; _ } when pin -> ctx.simplify || ctx.faithful
+          | Valtype { typ = Ref _; _ } when not operand_adaptive -> false
+          | _ -> ctx.simplify || (ctx.faithful && target_nullable_ref))
         && (not load_bearing_literal) && (not load_bearing_hole)
         && (not operand_pin_pending) && (not load_bearing_null)
         && (not load_bearing_bottom_ref)

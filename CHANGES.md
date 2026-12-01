@@ -28,6 +28,10 @@ grammar keeps none, and both are versioned independently of the toolchain.
   longer compiles to a `ref.cast` the module never had, and an `as` in
   converted code is always a cast of the module's own. The annotations are
   kept or dropped as before.
+- Converting from WebAssembly now keeps a module's `ref.cast` even when the
+  types make it redundant, such as an upcast: it used to drop it, as it could
+  not be told from the casts the conversion added itself, which now are
+  ascriptions. A redundant cast of a hole `_` may still be dropped.
 - A block, `if`, `loop` or `try` whose result type is left unwritten and that
   never completes, its value going to an enclosing label instead, now takes
   the type of the block it ends, wherever that block is: for instance

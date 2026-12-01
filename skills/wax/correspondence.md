@@ -1300,15 +1300,14 @@ module behaves identically, it just is not byte-for-byte identical.
    nested `br_on_cast` ladder rather than the flat chain. The ladder shape
    itself round-trips byte-for-byte. (`--faithful` keeps the flat chain.)
 
-4. **Redundant `ref.cast` erased (best-effort).** A `ref.cast` decompiles to an
-   `as` ascription, which is dropped when the operand's inferred type is already
-   a subtype of the target (an identity cast or an upcast), so it recompiles to
-   no instruction. A genuine downcast is kept and re-emits `ref.cast`. The
-   decompiler also inserts scaffolding casts of its own (a member-access
-   receiver, a `call_ref` callee) to nullable reference types, and these are
-   indistinguishable from a redundant source cast to a nullable type, so cast
-   keeping is best-effort. A few load-bearing ascriptions (a width pin, a
-   bottom-reference type name, a continuation type immediate) are never dropped.
+4. **A redundant `ref.cast` of a hole may be erased.** A `ref.cast` decompiles
+   to an `as` cast and re-emits `ref.cast`, even when it is redundant (an
+   identity cast or an upcast). The types the decompiler states for its own
+   needs (a member-access receiver, a `call_ref` callee, a number's width) are
+   ascriptions, which emit nothing. The exception is a cast of a stack value
+   written as a hole `_`: a type the decompiler states on a hole stays a cast,
+   so the two cannot be told apart there, and such a cast is dropped when it is
+   redundant.
 
 5. **A typed `select` may lose its immediate.** The value type is always
    preserved through the arms, but the explicit `(result t)` immediate form is
@@ -1354,7 +1353,7 @@ The `--faithful` flag (wax output only) preserves the reachable instruction
 structure the reshaping recoveries would otherwise change. It keeps the
 `eq; eqz` pair rather than fusing to `t.ne` (divergence 2), keeps a flat
 `br_on_cast_fail` chain rather than recovering the `br_on_cast` ladder
-(divergence 3), and keeps a redundant non-null `ref.cast` as an `as` ascription
+(divergence 3), and keeps a redundant non-null `ref.cast` of a hole
 (divergence 4). The other divergences are inert normalisations it does not gate.
 
 ## How this is checked

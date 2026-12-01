@@ -21,9 +21,8 @@ recompile); faithful keeps `!(a == b)`, which re-lowers to the `eq; eqz` pair.
       !(x == x_2);
   }
 
-A redundant (upcast) `ref.cast` decompiles to an `as` ascription the simplify
-pass drops (the operand already has the target type); faithful keeps it, and it
-re-emits `ref.cast`.
+A redundant (upcast) `ref.cast` is a cast of the module's own, so both modes
+keep it, and it re-emits `ref.cast`.
 
   $ cat > upcast.wat <<'WAT'
   > (module
@@ -35,7 +34,7 @@ re-emits `ref.cast`.
   type s = { f: i32 };
   #[export]
   fn f(x: &s) -> &?any {
-      x;
+      x as &any;
   }
   $ wax -i wat -f wax --faithful upcast.wat
   type s = { f: i32 };

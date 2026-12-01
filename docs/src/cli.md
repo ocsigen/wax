@@ -422,7 +422,8 @@ server](#language-server)).
       instruction structure. It keeps `!(a == b)` instead of fusing
       `t.eq; i32.eqz` into a single `a != b`, and keeps a flat `br_on_cast_fail`
       chain instead of recovering it as a `match` (which re-lowers to the nested
-      ladder). It also keeps a redundant non-null `ref.cast`.
+      ladder). It also keeps a redundant non-null `ref.cast` of a hole; any
+      other `ref.cast` is kept in both modes.
     - Only valid with wax output (`-f wax`); requesting it for wat or wasm output
       is a usage error.
     - Width fidelity is *not* faithful-only: constant, leftover, dead-code and
