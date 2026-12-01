@@ -1180,18 +1180,21 @@ module Error = struct
           let spell suffix = kw ("as " ^ t ^ suffix) in
           match kind with
           | `Convert ->
-              text "Write" ++ spell "_s" ++ text "if the integer is signed, or"
+              text "Write" ++ spell "_s"
+              ++ text "if the integer is signed, or"
               ++ spell "_u" ++ text "if it is unsigned."
           | `Trunc ->
-              text "Write" ++ spell "_s" ++ text "for a signed result, or"
-              ++ spell "_u" ++ text "for an unsigned one. Both saturate when"
-              ++ text "the float is out of range; add" ++ kw "_strict"
-              ++ text "to trap instead."
+              text "Write" ++ spell "_s"
+              ++ text "for a signed result, or"
+              ++ spell "_u"
+              ++ text "for an unsigned one. Both saturate when"
+              ++ text "the float is out of range; add"
+              ++ kw "_strict" ++ text "to trap instead."
           | `Extend ->
               text "Write" ++ spell "_s" ++ text "to sign-extend, or"
               ++ spell "_u" ++ text "to zero-extend."
           | `Zero_extend ->
-              text "An atomic load only zero-extends: write" ++ spell "_u"
+              (text "An atomic load only zero-extends: write" ++ spell "_u")
               ^^ text ".")
         signedness
     in
