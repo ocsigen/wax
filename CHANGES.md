@@ -79,9 +79,9 @@ grammar keeps none, and both are versioned independently of the toolchain.
   `br_on_non_null` whose operand is known only as a reference, such as
   `null!`. The block was inferred to return no value, so decompiling some
   valid WebAssembly gave Wax that did not compile.
-- A function whose result type is not bound no longer crashes `wax` with an
-  internal error when the module has a conditional annotation; the unbound
-  type is reported, as it is in a module without one.
+- A function whose result type is not bound, or is not a value type (such as
+  `-> string` written for `-> &string`), no longer crashes `wax` with an
+  internal error; the faulty result type is reported (#17).
 - A struct or array access on a value whose type differs between
   configurations, `&s1` in one and its subtype `&s2` in another (a conditional
   alias, or a function declared differently in each branch), now converts

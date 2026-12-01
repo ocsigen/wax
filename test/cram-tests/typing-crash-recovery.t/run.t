@@ -167,3 +167,21 @@ assertion:
     ·             ^
   3 │ 
   [128]
+
+The same poison is reached without a conditional annotation, from a result type
+that names a type definition rather than a reference to it (issue #17):
+
+  $ cat > non-value-result.wax <<'WAX'
+  > type string = [i8];
+  > fn foo() -> string { return "foo"; }
+  > WAX
+
+  $ wax check non-value-result.wax
+  Error: 'string' is not a value type or a type alias.
+   ──➤  non-value-result.wax:2:13
+  1 │ type string = [i8];
+  2 │ fn foo() -> string { return "foo"; }
+    ·             ^^^^^^
+  3 │ 
+  Hint: A reference to type 'string' is written '&string'.
+  [128]
