@@ -132,6 +132,9 @@ grammar keeps none, and both are versioned independently of the toolchain.
 
 ### Fixes
 
+- An active element segment whose element type does not fit its table's,
+  such as `&?func` elements for a `&func` table, is now rejected. It used to
+  pass `wax check`.
 - A local declared with neither a type nor an initial value, `let v;`, is
   now reported. It used to pass `wax check`, leave `v` unbound, and crash the
   conversion; so did `let _;`, which is now reported as having nothing to

@@ -928,6 +928,16 @@ module Error = struct
            ", so it must keep that name: a field has one name in all the \
             subtypes of a type.")
 
+  (* An active element segment whose element type does not fit the table it
+     initializes. *)
+  let elem_table_type_mismatch context ~location ~elem ~table =
+    report context ~location
+      (text "This element segment's type"
+      ++ typ elem
+      ++ text "does not fit the element type"
+      ++ typ table
+      ++ text "of the table it initializes.")
+
   let duplicated_parameter context ~location ~prev_loc x =
     report context ~location
       ~related:
@@ -13117,7 +13127,20 @@ let rec globals ctx fields =
                 (* The offset indexes [tab], whose address type may be i64. *)
                 let address_type =
                   match Tbl.find_opt ctx.tables tab with
-                  | Some (at, _) -> at
+                  | Some (at, table_rt) ->
+                      (* The segment's elements are stored in [tab], so their
+                         type must fit its element type. *)
+                      (let>@ elem = internalize ctx (Ref rt) in
+                       let>@ table = internalize ctx (Ref table_rt) in
+                       match (Cell.get elem, Cell.get table) with
+                       | Valtype e, Valtype t
+                         when not
+                                (Wax_wasm.Types.val_subtype (subtyping_info ctx)
+                                   e.internal t.internal) ->
+                           Error.elem_table_type_mismatch ctx.diagnostics
+                             ~location:tab.info ~elem ~table
+                       | _ -> ());
+                      at
                   | None ->
                       let suggestions =
                         Wax_utils.Spell_check.f
