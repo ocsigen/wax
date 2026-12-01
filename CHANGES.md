@@ -86,6 +86,10 @@ grammar keeps none, and both are versioned independently of the toolchain.
 
 ### Fixes
 
+- A local declared with neither a type nor an initial value, `let v;`, is
+  now reported. It used to pass `wax check`, leave `v` unbound, and crash the
+  conversion; so did `let _;`, which is now reported as having nothing to
+  discard.
 - `m.load8(p); _ as i64_s` ignored the signed cast on the hole and read the
   byte 0xFF as 255 instead of -1. An 8- or 16-bit read left on the stack for a
   hole is now rejected until it says whether it is signed, which also removes

@@ -436,6 +436,27 @@ module Error = struct
     report context ~location
       (text "The local variable" ++ name x ++ text "has not been initialized.")
 
+  (* A [let] without an initializer declares each name at its zero value, so
+     it needs the name's type; an unannotated name has none to take. Not
+     reported in recovery mode (see [unbound_name]): an initializer dropped at a
+     sync boundary ([let x = ;]) leaves exactly this shape. *)
+  let local_without_type context ~location x =
+    if not (Wax_utils.Diagnostic.in_recovery context) then
+      report context ~location
+        ~hint:
+          (text "Give it a type, as in"
+           ++ kw ("let " ^ x.Wax_utils.Ast.desc ^ ": i32;")
+          ^^ text ", or an initial value.")
+        (text "The local variable" ++ name x
+        ++ text "has neither a type nor an initial value.")
+
+  (* A [_] binding discards the value it is given; without an initializer
+     there is none. Not reported in recovery mode, as above. *)
+  let discard_without_value context ~location =
+    if not (Wax_utils.Diagnostic.in_recovery context) then
+      report context ~location
+        (text "There is no value here for" ++ kw "_" ++ text "to discard.")
+
   let non_nullable_table context ~location =
     report context ~location
       (text "A table with a non-nullable element type must have an initializer.")
@@ -8329,7 +8350,9 @@ and type_let ctx i =
       return_statement i (Let (bindings, Some i')) [||]
   | Let (bindings, None) ->
       (* No initializer: each annotated name declares a local at its zero
-         value; an unannotated name has no type to take and is left out. *)
+         value. An unannotated name has no type to take: it is reported, and
+         bound as poison so its uses do not report it unbound. A [_] has no
+         value to discard (reported once per [let]). *)
       List.iter
         (fun (name, typ) ->
           match (name, typ) with
@@ -8341,8 +8364,15 @@ and type_let ctx i =
               (* A defaultable local holds its zero value; a non-defaultable one
                  stays uninitialized until assigned. *)
               if is_defaultable typ then mark_initialized ctx name.desc
-          | _ -> ())
+          | Some name, None ->
+              Error.local_without_type ctx.diagnostics ~location:name.info name;
+              ctx.locals <-
+                StringMap.add name.Annot.desc (None, name.info) ctx.locals;
+              mark_initialized ctx name.desc
+          | None, _ -> ())
         bindings;
+      if List.exists (fun (name, _) -> Option.is_none name) bindings then
+        Error.discard_without_value ctx.diagnostics ~location:i.info;
       return_statement i (Let (bindings, None)) [||]
   | _ -> assert false (* only invoked on Let *)
 
