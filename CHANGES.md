@@ -169,6 +169,12 @@ grammar keeps none, and both are versioned independently of the toolchain.
   `_strict` (#16).
 - The Wasm correspondence table gave `as i32_s` for `i32.trunc_f32_s`; the
   right spelling is `as i32_s_strict`, since `as i32_s` saturates.
+- The Wasm correspondence page gave `return` instead of `become` for
+  `return_call_indirect`, and claimed a block without a type may omit `do`
+  (a bare `{ ... }` is a struct literal). The guide now says that a function
+  reference with a function type is called directly, a cast being needed only
+  from `&func` or `&?func`. The WAT of the `find_first_zero` example now
+  validates, and two broken links are fixed.
 
 ## 0.3.0
 

@@ -204,12 +204,12 @@ Labels are identifiers starting with `'` followed by a colon.
 ```
 
 Block types (signatures) can be specified using `(param) -> result` syntax or a single value type.
-If no type is specified, the `do` keyword is optional.
+If no type is specified, the block is written `do { ... }`; the `do` is required, since a bare `{ ... }` is a struct literal.
 
 ```wax
 do (i32) -> i32 { ... }
 do i32 { ... }
-{ ... }                  ;; equivalent to do { ... }
+do { ... }
 if cond => (i32) -> i32 { ... } else { ... }
 ```
 
@@ -511,7 +511,7 @@ The remaining memory operations are also methods on the memory (a data segment i
 
 ### Atomics
 
-Atomic accesses (the threads proposal) are methods on a memory, following the scalar-access naming convention: the access width is in the method name (`atomic_load16`, `atomic_rmw_add8`), the `i32`/`i64` value type comes from the operand and result types, and a narrow load is resolved by an `as iN_u` cast. The narrow accesses are the zero-extending `_u` forms, the only kind that exists, so no suffix or cast signedness choice arises (`as iN_s` on a narrow atomic load is rejected; `atomic_load32(p) as i64_s` has no fused form and compiles as `i32.atomic.load` then `i64.extend_i32_s`). They take the same labelled `offset:` argument as the other accesses; an `align:` argument is accepted but must be exactly the natural alignment (the access width from the name), which is also the default. `atomic.fence` has no memory operand and is the [`atomic::fence()`](language.md#qualified-intrinsics) intrinsic.
+Atomic accesses (the threads proposal) are methods on a memory, following the scalar-access naming convention: the access width is in the method name (`atomic_load16`, `atomic_rmw_add8`), the `i32`/`i64` value type comes from the operand and result types, and a narrow load is resolved by an `as iN_u` cast. The narrow accesses are the zero-extending `_u` forms, the only kind that exists, so no suffix or cast signedness choice arises (`as iN_s` on a narrow atomic load is rejected; `atomic_load32(p) as i64_s` has no fused form and compiles as `i32.atomic.load` then `i64.extend_i32_s`). They take the same labelled `offset:` argument as the other accesses; an `align:` argument is accepted but must be exactly the natural alignment (the access width from the name), which is also the default. `atomic.fence` has no memory operand and is the [`atomic::fence()`](../language.md#qualified-intrinsics) intrinsic.
 
 | Wasm | Wax |
 |---|---|
@@ -538,9 +538,9 @@ A [table](module_fields.md#tables) is indexed like an array, and an indirect cal
 | `table.set $t` | `t[i] = v` |
 | `call_indirect $t (type $ft)` | `(t[i] as &?ft)(args)` |
 | `call_indirect $t (result i32)` | `(t[i] as &?fn() -> i32)(args)` |
-| `return_call_indirect $t (type $ft)` | `return (t[i] as &?ft)(args)` |
+| `return_call_indirect $t (type $ft)` | `become (t[i] as &?ft)(args)` |
 
-`call_indirect` is reconstructed from this pattern on conversion to WAT/Wasm, so it round-trips. The cast target names the callee's function type, a defined type (`ft`) or an inline one written `fn(params) -> results` (used when the WAT type is anonymous), and matches the table's element type: for a `funcref` table (the usual case) it is the nullable `&?ft`, as shown. When the element type is already a non-null `&ft`, the cast may be omitted (`t[i](args)`).
+`call_indirect` is reconstructed from this pattern on conversion to WAT/Wasm, so it round-trips. The cast target names the callee's function type, a defined type (`ft`) or an inline one written `fn(params) -> results` (used when the WAT type is anonymous), and matches the table's element type: for a `funcref` table (the usual case) it is the nullable `&?ft`, as shown. A non-null cast (`t[i] as &ft`) is accepted too and compiles to the same `call_indirect`, which traps on a null entry either way. When the element type is already a non-null `&ft`, the cast may be omitted (`t[i](args)`).
 
 The other table operations are methods on the table (an element segment is named directly):
 

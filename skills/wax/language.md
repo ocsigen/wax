@@ -1093,15 +1093,23 @@ result = my_function(arg1, arg2);
 
 ### Indirect Calls
 
-Writing a function's name without calling it is a reference to that function (a
-`&func` value). This is how you get one: to store in a global or a
-[table](#tables-and-element-segments), or to pass as an argument.
+Writing a function's name without calling it is a reference to that function,
+typed with the function's signature. This is how you get one: to store in a
+global or a [table](#tables-and-element-segments), or to pass as an argument.
 
 ```wax
 const handler: &callback = inc;   // a reference to `inc`, not a call
 ```
 
-Call through such a reference by casting it to the expected function type:
+A reference whose type is a function type is called like a function:
+
+```wax
+handler(arg)
+```
+
+A reference typed only `&func` or `&?func`, such as an element of a table of
+functions, does not say what it takes. Cast it to the function type first; the
+cast is checked when it runs:
 
 ```wax
 (func_ref as &?callback)(arg)
@@ -1699,7 +1707,7 @@ elem pool: &?func = [f, g, h];        // passive segment
 
 funcs[i]                              // table.get
 funcs[i] = g;                         // table.set
-(funcs[i] as &cmp)(x, y)              // indirect call (call_indirect)
+(funcs[i] as &?cmp)(x, y)             // indirect call (call_indirect)
 ```
 
 The table-management instructions are method calls on the table (and `drop` on

@@ -406,12 +406,12 @@ Labels are identifiers starting with `'` followed by a colon.
 ```
 
 Block types (signatures) can be specified using `(param) -> result` syntax or a single value type.
-If no type is specified, the `do` keyword is optional.
+If no type is specified, the block is written `do { ... }`; the `do` is required, since a bare `{ ... }` is a struct literal.
 
 ```wax
 do (i32) -> i32 { ... }
 do i32 { ... }
-{ ... }                  ;; equivalent to do { ... }
+do { ... }
 if cond => (i32) -> i32 { ... } else { ... }
 ```
 
@@ -740,9 +740,9 @@ A [table](correspondence.md#tables) is indexed like an array, and an indirect ca
 | `table.set $t` | `t[i] = v` |
 | `call_indirect $t (type $ft)` | `(t[i] as &?ft)(args)` |
 | `call_indirect $t (result i32)` | `(t[i] as &?fn() -> i32)(args)` |
-| `return_call_indirect $t (type $ft)` | `return (t[i] as &?ft)(args)` |
+| `return_call_indirect $t (type $ft)` | `become (t[i] as &?ft)(args)` |
 
-`call_indirect` is reconstructed from this pattern on conversion to WAT/Wasm, so it round-trips. The cast target names the callee's function type, a defined type (`ft`) or an inline one written `fn(params) -> results` (used when the WAT type is anonymous), and matches the table's element type: for a `funcref` table (the usual case) it is the nullable `&?ft`, as shown. When the element type is already a non-null `&ft`, the cast may be omitted (`t[i](args)`).
+`call_indirect` is reconstructed from this pattern on conversion to WAT/Wasm, so it round-trips. The cast target names the callee's function type, a defined type (`ft`) or an inline one written `fn(params) -> results` (used when the WAT type is anonymous), and matches the table's element type: for a `funcref` table (the usual case) it is the nullable `&?ft`, as shown. A non-null cast (`t[i] as &ft`) is accepted too and compiles to the same `call_indirect`, which traps on a null entry either way. When the element type is already a non-null `&ft`, the cast may be omitted (`t[i](args)`).
 
 The other table operations are methods on the table (an element segment is named directly):
 

@@ -142,8 +142,10 @@ fn find_first_zero(arr: &ints) -> i32 {
 ### Equivalent WAT
 
 ```wat
+(type $ints (array i32))
+
 (func $find_first_zero (export "find_first_zero")
-      (param $arr (ref $array_i32)) (result i32)
+      (param $arr (ref $ints)) (result i32)
   (local $len i32)
   (local $i i32)
   local.get $arr
@@ -161,7 +163,7 @@ fn find_first_zero(arr: &ints) -> i32 {
     end
     local.get $arr
     local.get $i
-    array.get $array_i32
+    array.get $ints
     i32.eqz
     if
       local.get $i
@@ -171,7 +173,8 @@ fn find_first_zero(arr: &ints) -> i32 {
     i32.const 1
     i32.add
     local.set $i
-    br $search))
+    br $search)
+  unreachable)
 ```
 
 ## While Loops
@@ -832,7 +835,7 @@ rec {
 ## Custom Descriptors
 
 A struct can carry a *descriptor*: a second struct linked to it by reciprocal
-[`descriptor`/`describes` clauses](correspondence/types.md#descriptors). The
+[`descriptor`/`describes` clauses](correspondence/types.md#custom-descriptors). The
 descriptor instructions never name the target type: it is recovered from the
 descriptor operand (the type the operand *describes*), so all of them share one
 `descriptor(d)` clause. `struct.new_desc` allocates carrying a descriptor,
