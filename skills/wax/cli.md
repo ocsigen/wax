@@ -222,6 +222,27 @@ server](#language-server)).
           Shown by default. Wax-only: WAT/Wasm have no infix precedence. Carries
           a quick-fix `edit` that wraps the tighter-binding sub-expression in
           parentheses.
+        - `arm-fallthrough` (group `correctness`): an arm of a `match` or `try`
+          that can finish, and so runs on into the code of the next arm. Only
+          reported when that is certain from the arm's shape, and, for a
+          `try`, when the next arm takes no payload: passing a payload on to
+          the next arm is the intended use. An empty arm is how two cases share
+          a body and is not reported. Shown by default. Wax-only.
+        - `loop-runs-once` (group `correctness`): a `loop` that nothing branches
+          back to, so its body runs only once. Reported in place of
+          `unused-label` for a labelled loop; a label starting with `_` silences
+          both. Shown by default.
+        - `call-order` (group `correctness`): a call through a function
+          reference, a table or a continuation, where the reference, table
+          index or continuation has a side effect and an argument has one too
+          or may trap. WebAssembly evaluates the arguments first, so
+          `pick()(arg())` calls `arg` before `pick`. Shown by default.
+          Wax-only.
+        - `bitwise-condition` (group `correctness`): a condition `a & b` where
+          one side is a test (a comparison, `!`, `is`) and the other is neither
+          a test nor a constant. A test is 0 or 1, so only the lowest bit of the
+          other value counts. **Hidden by default**: it cannot tell a variable
+          used as a flag, which only holds 0 or 1, from any other value. Wax-only.
         - `redundant-operation` (group `redundant`): an operation with no effect
           on its result: an arithmetic identity (`x + 0`, `x * 1`, `x << 0`, …),
           an absorbing operand (`x * 0`, `x & 0`), two identical operands
@@ -282,9 +303,10 @@ server](#language-server)).
       when converting a Wasm module to Wax.
     - Almost all of these lints apply to WebAssembly text/binary input as well
       as Wax: the Wasm validator runs the same checks, so `wax check foo.wat`
-      reports them. (The exceptions are `precedence`, which is Wax-only since
-      WAT/Wasm have no infix precedence, and `eager-select`, whose Wasm side
-      covers only a folded `select`.) On Wasm input `unused-result` covers discarding a constant or
+      reports them. (The exceptions are `precedence`, `arm-fallthrough`,
+      `call-order` and `bitwise-condition`, which are about Wax syntax and so
+      Wax-only, and `eager-select`, whose Wasm side covers only a folded
+      `select`.) On Wasm input `unused-result` covers discarding a constant or
       a pure `local.get`/`global.get` read; for `unused-label` a numeric `br N`
       counts as a use of the label `N` levels out; `cast-always-fails` and
       `redundant-operation` reason about `ref.cast`/`ref.test` and constant

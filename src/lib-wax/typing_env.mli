@@ -226,6 +226,7 @@ type module_context = {
   local_decls : Ast.ident list ref;
   used_labels : IntSet.t ref;
   deferred_lints : (unit -> unit) list ref;
+  loop_labels : IntSet.t ref;
   label_decls : Ast.ident list;
   assigned_locals : StringSet.t;
   control_types :

@@ -13,6 +13,10 @@ type t =
   | Cast_always_fails
   | Eager_select
   | Precedence
+  | Arm_fallthrough
+  | Loop_runs_once
+  | Call_order
+  | Bitwise_condition
   | Redundant_operation
   | Truncated_coverage
   | Naming_conflict
@@ -39,6 +43,10 @@ let all =
     Cast_always_fails;
     Eager_select;
     Precedence;
+    Arm_fallthrough;
+    Loop_runs_once;
+    Call_order;
+    Bitwise_condition;
     Redundant_operation;
     Truncated_coverage;
     Naming_conflict;
@@ -65,6 +73,10 @@ let name = function
   | Cast_always_fails -> "cast-always-fails"
   | Eager_select -> "eager-select"
   | Precedence -> "precedence"
+  | Arm_fallthrough -> "arm-fallthrough"
+  | Loop_runs_once -> "loop-runs-once"
+  | Call_order -> "call-order"
+  | Bitwise_condition -> "bitwise-condition"
   | Redundant_operation -> "redundant-operation"
   | Truncated_coverage -> "truncated-coverage"
   | Naming_conflict -> "naming-conflict"
@@ -109,6 +121,18 @@ let description = function
       "Operators whose relative precedence is easy to misread are mixed \
        without parentheses (a shift with arithmetic, or a comparison with a \
        bitwise operator)."
+  | Arm_fallthrough ->
+      "An arm of a 'match' or 'try' can finish and run on into the next arm's \
+       code."
+  | Loop_runs_once ->
+      "A loop that nothing branches back to, so its body runs only once."
+  | Call_order ->
+      "A call through a function reference, a table or a continuation, whose \
+       arguments are evaluated before the reference, index or continuation, \
+       where that has a side effect and an argument has one or may trap."
+  | Bitwise_condition ->
+      "A condition that combines a test with another value using '&', which is \
+       false when the two have no bit in common."
   | Redundant_operation ->
       "An operation with no effect on its result (an arithmetic identity, an \
        absorbing operand, identical operands, a self-assignment, or a \
@@ -139,9 +163,11 @@ let is_unnecessary = function
       true
   | Unnecessary_mut | Shift_overflow | Constant_trap | Tautological_comparison
   | Constant_condition | Unused_result | Cast_always_fails | Eager_select
-  | Precedence | Redundant_operation | Truncated_coverage | Naming_conflict
-  | Reserved_word_rename | Generated_name | Compound_assignment | Field_punning
-  | Redundant_annotation | Confusable_unicode ->
+  | Precedence | Arm_fallthrough | Loop_runs_once | Call_order
+  | Bitwise_condition | Redundant_operation | Truncated_coverage
+  | Naming_conflict | Reserved_word_rename | Generated_name
+  | Compound_assignment | Field_punning | Redundant_annotation
+  | Confusable_unicode ->
       false
 
 (* Group name -> members. The special group "all" is handled separately by
@@ -160,6 +186,10 @@ let group_table =
         Cast_always_fails;
         Eager_select;
         Precedence;
+        Arm_fallthrough;
+        Loop_runs_once;
+        Call_order;
+        Bitwise_condition;
         Unused_field;
         Unused_import;
         Unused_label;
@@ -181,16 +211,18 @@ type policy = t -> level
 (* The From_wasm renaming warnings are noisy round-trip notices, and the
    redundant-operation lints are optimisation hints that are common in generated
    code, so all of these are hidden unless explicitly enabled with [-W];
-   everything else is shown. *)
+   [bitwise-condition] too, as it cannot tell a flag variable holding 0 or 1
+   from any other value. Everything else is shown. *)
 let default_policy = function
   | Naming_conflict | Reserved_word_rename | Generated_name
   | Redundant_operation | Compound_assignment | Field_punning
-  | Redundant_annotation ->
+  | Redundant_annotation | Bitwise_condition ->
       Hidden
   | Unused_local | Unused_field | Unused_import | Unused_label | Unnecessary_mut
   | Shift_overflow | Constant_trap | Tautological_comparison
   | Constant_condition | Unused_result | Dead_code | Cast_always_fails
-  | Eager_select | Precedence | Truncated_coverage | Confusable_unicode ->
+  | Eager_select | Precedence | Arm_fallthrough | Loop_runs_once | Call_order
+  | Truncated_coverage | Confusable_unicode ->
       Displayed
 
 let resolve (policy : policy) w = policy w

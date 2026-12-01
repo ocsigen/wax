@@ -436,6 +436,11 @@ type module_context = {
          [shift-count-overflow] lint reads the shifted operand's width, which a
          later context can widen). Accumulated across the whole configuration and
          flushed at the end of [type_configuration], when every cell is final. *)
+  loop_labels : IntSet.t ref;
+      (* The offsets of the labels of the [loop]s in the current function's
+         body, recorded by the source lint walk, so an unused one is reported
+         as a loop that runs once rather than as an unused label. Reset per
+         function. *)
   label_decls : ident list;
       (* The block labels declared in the current function's body, collected up
          front from the source AST (see [collect_labels]), so one never branched

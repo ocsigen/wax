@@ -63,6 +63,22 @@ type t =
           operator ([+], [-], [*], …), or a comparison with a bitwise operator
           ([&], [|], [^]). The code is correct, but a reader (especially one
           used to C's different table) may misread the grouping. *)
+  | Arm_fallthrough
+      (** A non-last arm of a [match] or [try] can complete normally, so its
+          body runs on into the code of the next arm, which takes no value from
+          it. Wax only: the arms are a Wax construct. *)
+  | Loop_runs_once
+      (** A [loop] that no branch targets: its body runs once, as a block's
+          would. Reported in place of [Unused_label] for a labelled loop. *)
+  | Call_order
+      (** A call through a function reference, a table or a continuation where
+          the reference, table index or continuation has a side effect and an
+          argument has one or may trap. WebAssembly takes the reference last, so
+          the arguments run first, unlike the written order. Wax only. *)
+  | Bitwise_condition
+      (** A condition [a & b] where one operand is a test (a comparison, [!],
+          [is]) and the other is neither a test nor a constant, so the condition
+          is false when the two values share no bit. Wax only. *)
   | Redundant_operation
       (** An operation with no effect on its result: an arithmetic identity
           ([x + 0], [x * 1], [x << 0], …), an absorbing operand ([x * 0],

@@ -907,6 +907,16 @@ module Error = struct
           text "The imported" ++ text kind ++ ident id ++ text "is never used."
       | None -> text "This imported" ++ text kind ++ text "is never used.")
 
+  (* A [loop] that no branch targets: its body runs once. *)
+  let loop_runs_once context ~location =
+    report context ~location ~severity:Warning ~warning:Warning.Loop_runs_once
+      ~universal:true
+      ~hint:
+        (text
+           "To repeat it, branch to it from the body. For a block that runs \
+            once, use 'block'.")
+      (text "This loop runs only once: nothing branches back to its start.")
+
   (* A block label declared but never branched to. Prefix its name with [_] to
      silence the warning. *)
   let unused_label context ~location name =
@@ -2165,6 +2175,12 @@ type ctx = {
      control frame carries. A label whose flag is still unset once the body has
      been validated was never branched to and is reported as unused. *)
   label_decls : (Ast.Text.name * bool ref) list ref;
+  (* The [loop]s of this function, each with its label (if any), its location
+     and its control frame's [bool ref]. A loop whose flag is still unset once
+     the body has been validated is never branched back to: it runs once. A
+     loop's label is not in [label_decls], so it is not also reported as
+     unused. *)
+  loop_decls : (Ast.Text.name option * Ast.location * bool ref) list ref;
 }
 
 let lookup_func_type ctx idx =
@@ -3249,7 +3265,10 @@ let rec instruction_core ctx (i : _ Ast.Text.instr) =
   | Loop { label; typ; block = b } ->
       let*! params, results, param_source, result_source = blocktype ctx typ in
       let* () = pop_args ctx (loc_first_char loc) ~source:param_source params in
-      let used = track_label ctx label in
+      (* A loop's label is checked with the loop (see [loop_decls]), not with
+         the other labels. *)
+      let used = ref false in
+      ctx.loop_decls := (label, loc, used) :: !(ctx.loop_decls);
       block ctx loc label ~used ~param_source ~result_source
         ~br_source:param_source ~params ~results ~br_params:params b.desc;
       push_results ~loc ~source:result_source results
@@ -4869,6 +4888,7 @@ let constant_expression ctx ~location ~expected_source ty expr =
          used_locals = ref IntSet.empty;
          poisoned_locals = IntSet.empty;
          label_decls = ref [];
+         loop_decls = ref [];
        }
      in
      let* () = instructions ctx expr in
@@ -6171,6 +6191,7 @@ let functions ?(warn_unused = true) ctx fields =
               used_locals = ref IntSet.empty;
               poisoned_locals = !poisoned_locals;
               label_decls = ref [];
+              loop_decls = ref [];
             }
           in
           with_empty_stack ctx.modul field.info
@@ -6192,16 +6213,31 @@ let functions ?(warn_unused = true) ctx fields =
               (List.rev !declared_locals);
           (* A named block label never branched to. A name starting with [_] is
              intentionally unused. *)
+          let intentionally_unused (name : Ast.Text.name) =
+            String.length name.desc > 0 && name.desc.[0] = '_'
+          in
           if warn_unused then
             List.iter
               (fun ((name : Ast.Text.name), used) ->
-                if
-                  (not !used)
-                  && not (String.length name.desc > 0 && name.desc.[0] = '_')
-                then
+                if (not !used) && not (intentionally_unused name) then
                   Error.unused_label ctx.modul.diagnostics ~location:name.info
                     name.desc)
               (List.rev !(ctx.label_decls));
+          (* A loop nothing branches back to runs once; reported in place of
+             its unused label, at the label or else at the loop. *)
+          if warn_unused then
+            List.iter
+              (fun (label, loc, used) ->
+                if not !used then
+                  match (label : Ast.Text.name option) with
+                  | Some name when intentionally_unused name -> ()
+                  | Some name ->
+                      Error.loop_runs_once ctx.modul.diagnostics
+                        ~location:name.info
+                  | None ->
+                      Error.loop_runs_once ctx.modul.diagnostics
+                        ~location:(loc_first_char loc))
+              (List.rev !(ctx.loop_decls));
           if warn_unused then lint_body ctx instrs;
           register_exports ctx.modul exports
       | _ -> ())

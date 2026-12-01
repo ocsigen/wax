@@ -24,6 +24,20 @@ grammar keeps none, and both are versioned independently of the toolchain.
 
 ### Warnings
 
+- `arm-fallthrough`: an arm of a `match` or `try` that can finish runs on into
+  the next arm, so `p: &point => { r = p.x; } _ => { r = 0; }` always ends
+  with `r = 0`. Reported when the arm certainly finishes and, for a `try`,
+  when the next arm takes no payload. Wax only.
+- `loop-runs-once`: a `loop` that nothing branches back to runs its body once.
+  It replaces `unused-label` for a labelled loop, and also fires on WebAssembly
+  text, so a build using `-W all=error` may now stop on it.
+- `call-order`: a call through a function reference, a table or a
+  continuation evaluates its arguments first, so `pick()(arg())` calls `arg`
+  before `pick`. Reported when the reference has a side effect and an
+  argument has one or may trap. Wax only.
+- `bitwise-condition`: in a condition such as `(a < b) & y`, the test is 0 or
+  1, so only the lowest bit of `y` counts. Hidden by default, since it cannot
+  tell a flag variable that only holds 0 or 1 from other values. Wax only.
 - `dead-code` now reports, for WebAssembly text, code made unreachable in
   every configuration when that code is a conditional annotation, or follows
   one: `(@if $p (@then (return …)) (@else (return …)))` followed by another

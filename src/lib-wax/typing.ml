@@ -6903,6 +6903,7 @@ and type_cont_method_call ctx i ~handlers recv (meth : Ast.ident) args =
      typed in emission order over the front hole slice and the receiver is folded
      in last, exactly as [type_indirect_call] handles a callee. *)
   fun st ->
+    Typing_lint.lint_call_order ctx ~late:recv args;
     let front_holes =
       List.fold_left (fun acc a -> acc + count_holes a) 0 args
     in
@@ -10888,6 +10889,16 @@ and type_indirect_call ctx i i' l =
      init-locals effects replayed as the last operand, matching [to_wasm]. The
      error arms still synthesize the arguments for recovery. *)
  fun st ->
+  (* The operand evaluated after the arguments: for a call through a table,
+     the index (the table read and the cast happen at the call); otherwise the
+     function reference itself. *)
+  (let rec late (e : _ Ast.instr) =
+     match e.desc with
+     | Cast (e, _) | NonNull e -> late e
+     | ArrayGet ({ desc = Get t; _ }, idx) when table_receiver ctx t -> idx
+     | _ -> e
+   in
+   Typing_lint.lint_call_order ctx ~late:(late i') l);
   let front_holes = List.fold_left (fun acc a -> acc + count_holes a) 0 l in
   let front_pending, tail_pending = list_split front_holes st.pending in
   let i', replay =
@@ -13094,6 +13105,7 @@ let rec functions ctx fields =
               (* Fresh per-function tracking of branched-to labels, and the
                  labels declared in the body (collected once, up front). *)
               used_labels = ref IntSet.empty;
+              loop_labels = ref IntSet.empty;
               label_decls = List.fold_left Typing_lint.collect_labels [] body;
               (* Locals a later assignment writes, collected up front so a
                  fused [let]'s drop can spot a write-once binding (linear: one
@@ -13134,11 +13146,17 @@ let rec functions ctx fields =
             List.iter
               (fun (name : Ast.ident) ->
                 let n = name.desc in
+                let pos = name.info.loc_start.pos_cnum in
                 if
-                  (not
-                     (IntSet.mem name.info.loc_start.pos_cnum !(ctx.used_labels)))
+                  (not (IntSet.mem pos !(ctx.used_labels)))
                   && not (String.length n > 0 && n.[0] = '_')
-                then Error.unused_label ctx.diagnostics ~location:name.info name)
+                then
+                  (* A loop nothing branches to runs once: say that, rather
+                     than only that its label is unused. *)
+                  if IntSet.mem pos !(ctx.loop_labels) then
+                    Typing_lint.report_loop_runs_once ctx ~location:name.info
+                  else
+                    Error.unused_label ctx.diagnostics ~location:name.info name)
               (List.rev ctx.label_decls)
           end;
           Some
@@ -14231,6 +14249,7 @@ let type_configuration ?(warn_unused = false) ?(build = true) ?forms
       read_locals = ref IntSet.empty;
       local_decls = ref [];
       used_labels = ref IntSet.empty;
+      loop_labels = ref IntSet.empty;
       deferred_lints = ref [];
       label_decls = [];
       assigned_locals = StringSet.empty;

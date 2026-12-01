@@ -116,7 +116,133 @@ module Error = struct
         ]
       ~hint:(text "Add parentheses to make the grouping explicit.")
       (text "Operator precedence here is easy to misread.")
+
+  (* An arm of a [match] or [try] that can finish, and so runs on into the
+     code of the next arm. [location] is the arm's closing brace, [next] the
+     next arm's body. *)
+  let arm_fallthrough context ~location ~next ~construct =
+    warn ~warning:Wax_utils.Warning.Arm_fallthrough ~universal:true context
+      ~location
+      ~related:
+        [
+          {
+            Wax_utils.Diagnostic.location = next;
+            message = text "This next arm then runs too.";
+          };
+        ]
+      ~hint:
+        (match construct with
+        | `Match ->
+            text
+              "To leave the 'match' instead, end the arm with 'return', or put \
+               the 'match' in a labelled 'do' block and end the arm with a \
+               branch to that label."
+        | `Try ->
+            text
+              "To leave the 'try' instead, end the arm with 'return', or give \
+               the 'try' a label and end the arm with a branch to it.")
+      (text "This arm can finish, and then runs on into the next arm.")
+
+  (* A condition [a & b] whose operand [value] can be any number while the
+     other is a test (0 or 1): only the lowest bit of [value] counts.
+     [location] is the [&]. *)
+  let bitwise_condition context ~location ~value ~value_text =
+    warn ~warning:Wax_utils.Warning.Bitwise_condition ~universal:true context
+      ~location
+      ~related:
+        [
+          {
+            Wax_utils.Diagnostic.location = value;
+            message = text "This value can be any number.";
+          };
+        ]
+      ~hint:
+        (text "Compare the value with 0, so that both sides are tests:"
+         ++ Message.code ("(" ^ Option.value value_text ~default:"x" ^ " != 0)")
+        ^^ text ".")
+      (text
+         "This '&' combines a test, which is 0 or 1, with a value that can be \
+          any number, so only the lowest bit of that value counts.")
+
+  (* A call whose late operand (the function reference, table index or
+     continuation, evaluated after the arguments) has a side effect, while an
+     argument has one too or may trap. [location] is the late operand, [arg]
+     that argument. *)
+  let call_order context ~location ~arg =
+    warn ~warning:Wax_utils.Warning.Call_order ~universal:true context ~location
+      ~related:
+        [
+          {
+            Wax_utils.Diagnostic.location = arg;
+            message = text "This argument is evaluated first.";
+          };
+        ]
+      ~hint:
+        (text
+           "If the order matters, compute this expression first and bind it \
+            with 'let'.")
+      (text
+         "This expression is evaluated after the call's arguments, although it \
+          is written before them.")
+
+  (* A [loop] that no branch targets: it runs its body once. *)
+  let loop_runs_once context ~location ~labelled =
+    warn ~warning:Wax_utils.Warning.Loop_runs_once ~universal:true context
+      ~location
+      ~hint:
+        (text
+           (if labelled then
+              "To repeat it, branch to its label from the body. For a block \
+               that runs once, write 'do'."
+            else
+              "To repeat it, give it a label and branch to that label from the \
+               body. For a block that runs once, write 'do'."))
+      (text "This loop runs only once: nothing branches back to its start.")
 end
+
+(* Whether a statement sequence can finish normally, read from its shape. Only
+   [Completes] and [Diverges] are certain; anything that depends on branches
+   the shape does not settle (a loop, a labelled block, a nested [match]) is
+   [Unsure], and the fall-through lint then stays quiet. *)
+type completion = Completes | Diverges | Unsure
+
+let rec sequence_completion (l : _ Ast.instr list) =
+  let rec go = function
+    | [] -> Completes
+    | [ i ] -> statement_completion i
+    | i :: rest -> (
+        match statement_completion i with
+        | Diverges -> Diverges
+        | Completes | Unsure -> go rest)
+  in
+  go l
+
+and statement_completion (i : _ Ast.instr) =
+  match i.desc with
+  | Unreachable | Br _ | Br_table _ | Return _ | TailCall _ | Throw _
+  | ThrowRef _ ->
+      Diverges
+  | If { else_block = None; _ } -> Completes
+  | If { if_block; else_block = Some else_block; _ } -> (
+      match
+        (sequence_completion if_block.desc, sequence_completion else_block.desc)
+      with
+      | Diverges, Diverges -> Diverges
+      | Completes, _ | _, Completes -> Completes
+      | _ -> Unsure)
+  | Block { label = None; block; _ } -> sequence_completion block.desc
+  | Sequence l -> sequence_completion l
+  | Block { label = Some _; block; _ } -> (
+      match sequence_completion block.desc with
+      | Completes -> Completes
+      | Diverges | Unsure -> Unsure)
+  | Loop _ | While _ | Match _ | Dispatch _ | TryCatch _ | Try _ | TryTable _
+  | Labelled _ | If_annotation _ ->
+      Unsure
+  | _ -> Completes
+
+let report_loop_runs_once ctx ~location =
+  Error.loop_runs_once ctx.diagnostics ~location ~labelled:true
 
 let is_pure_unary_method = function
   | "clz" | "ctz" | "popcnt" | "extend8_s" | "extend16_s" | "abs" | "ceil"
@@ -204,6 +330,43 @@ let rec is_effectless ctx (e : _ Ast.instr) =
    function, so the
    resulting by-name set is exact; a stray name collision could only keep an
    annotation, never wrongly drop one. *)
+(* Whether [e] calls something or assigns, so that running it earlier or later
+   can be observed. A method that only computes or reads ([x.clz()],
+   [m.load8(p)], [a.length()]) and a qualified intrinsic do not count. *)
+let has_side_effect (e : _ Ast.instr) =
+  let found = ref false in
+  let reads_only (meth : Ast.ident) =
+    let m = meth.desc in
+    is_pure_unary_method m || is_pure_binary_method m || m = "length"
+    || m = "size"
+    || String.starts_with ~prefix:"load" m
+    || String.starts_with ~prefix:"atomic_load" m
+  in
+  Ast_utils.iter_instr
+    (fun (x : _ Ast.instr) ->
+      match x.desc with
+      | Call ({ desc = StructGet (_, meth); _ }, _) when reads_only meth -> ()
+      (* A qualified intrinsic ([k::new(f)], [v128::splat(x)], [i64::add128])
+         only computes or allocates. *)
+      | Call ({ desc = Path _; _ }, _) -> ()
+      | Call _ | TailCall _ | Set _ | Tee _ | StructSet _ | ArraySet _ | Throw _
+      | ThrowRef _ ->
+          found := true
+      | _ -> ())
+    e;
+  !found
+
+(* A call whose [late] operand is evaluated after its [args] although written
+   before them (a function reference, a table index, a continuation): report
+   it when [late] has a side effect and an argument has one or may trap, the
+   case where the order can be observed. *)
+let lint_call_order ctx ~late args =
+  if ctx.warn_unused && has_side_effect late then
+    match List.find_opt (fun a -> not (is_effectless ctx a)) args with
+    | Some (arg : _ Ast.instr) ->
+        Error.call_order ctx.diagnostics ~location:late.info ~arg:arg.info
+    | None -> ()
+
 let rec collect_assigned_locals acc i =
   match i.desc with
   | Set (id, _, e) | Tee (id, e) ->
@@ -779,12 +942,44 @@ let lint_redundant_unop ctx (op : (Ast.unop, location) Ast.annotated)
    always takes the same path. [is_while] excludes the idiomatic infinite loop
    [while <nonzero>] (only [while 0], a loop that never runs, is flagged). *)
 let lint_condition ctx ?(is_while = false) (cond : _ Ast.instr) =
-  match int_operand_value cond with
+  (match int_operand_value cond with
   | Some n ->
       let value = n <> 0L in
       if not (is_while && value) then
         Error.constant_condition ctx.diagnostics ~location:cond.info ~value
-  | None -> ()
+  | None -> ());
+  (* [a & b] as a condition, with a test on one side and, on the other, a
+     value that is neither a test nor a constant: a constant is a mask
+     ([flags & 4]), which tests that bit as intended. Two plain values
+     ([flags & mask]) cannot be told from a mask test, so are left alone. *)
+  let rec is_test (e : _ Ast.instr) =
+    match e.desc with
+    | BinOp ({ desc = Eq | Ne | Lt _ | Gt _ | Le _ | Ge _; _ }, _, _)
+    | UnOp ({ desc = Not; _ }, _)
+    | Test _ ->
+        true
+    | BinOp ({ desc = And | Or; _ }, a, b) -> is_test a && is_test b
+    | _ -> false
+  in
+  match cond.desc with
+  | BinOp ({ desc = And; info }, a, b) ->
+      let plain (e : _ Ast.instr) =
+        (not (is_test e)) && Option.is_none (int_operand_value e)
+      in
+      (* The operand as written, for the hint, when it is short. *)
+      let text (e : _ Ast.instr) =
+        match source_slice ctx e.info with
+        | Some s when String.length s <= 30 && not (String.contains s '\n') ->
+            Some s
+        | _ -> None
+      in
+      if is_test a && plain b then
+        Error.bitwise_condition ctx.diagnostics ~location:info ~value:b.info
+          ~value_text:(text b)
+      else if is_test b && plain a then
+        Error.bitwise_condition ctx.diagnostics ~location:info ~value:a.info
+          ~value_text:(text a)
+  | _ -> ()
 
 (* Report an eager-evaluation hazard in the [?:] branch [arm]; [select] is the
    location of the whole [?:] (for the secondary caret). *)
@@ -892,6 +1087,60 @@ let lint_precedence ctx (op : (binop, location) annotated) e1 e2 =
    side-effect-free expression. Runs once over the source rather than in the type
    checker's expression handling. Mirrors the case coverage of
    {!collect_labels}. *)
+(* The closing brace of an arm's body, where the fall-through warning points. *)
+let closing_brace (body : (_, location) Ast.annotated) =
+  let e = body.info.loc_end in
+  { loc_start = { e with pos_cnum = e.pos_cnum - 1 }; loc_end = e }
+
+(* A non-empty arm that certainly finishes runs on into the next arm. An empty
+   arm is how two cases share one body, so it is left alone. *)
+let arm_falls_through (body : (_ Ast.instr list, location) Ast.annotated) =
+  body.desc <> [] && sequence_completion body.desc = Completes
+
+(* Each [match] arm but the default runs on into the next arm, or into the
+   default after the last one. *)
+let lint_match_arms ctx arms default =
+  let rec go = function
+    | body :: (next :: _ as rest) ->
+        if arm_falls_through body then
+          Error.arm_fallthrough ctx.diagnostics ~location:(closing_brace body)
+            ~next:next.Annot.info ~construct:`Match;
+        go rest
+    | [ body ] ->
+        if arm_falls_through body then
+          Error.arm_fallthrough ctx.diagnostics ~location:(closing_brace body)
+            ~next:default.Annot.info ~construct:`Match
+    | [] -> ()
+  in
+  go arms
+
+(* A [try] arm that finishes falls into the next arm, which is the intended
+   "normalize, then handle" idiom when it passes on that arm's payload. Only
+   a fall-through into an arm that takes nothing (a tag with no payload, or a
+   catch-all, without [&]) is reported. The tag is read from the table
+   directly, so that this check does not mark it used. *)
+let lint_try_arms ctx (arms : _ Ast.trycatch_arm list) =
+  let takes_nothing (a : _ Ast.trycatch_arm) =
+    (not a.arm_ref)
+    &&
+    match a.arm_tag with
+    | None -> true
+    | Some tag -> (
+        match Hashtbl.find_opt ctx.tags.tbl tag.desc with
+        | Some (ft : functype) -> ft.params = [||]
+        | None -> false)
+  in
+  let rec go = function
+    | (a : _ Ast.trycatch_arm) :: (next :: _ as rest) ->
+        if arm_falls_through a.arm_body && takes_nothing next then
+          Error.arm_fallthrough ctx.diagnostics
+            ~location:(closing_brace a.arm_body) ~next:next.arm_body.info
+            ~construct:`Try;
+        go rest
+    | [ _ ] | [] -> ()
+  in
+  go arms
+
 let rec lint_source ctx (i : _ Ast.instr) =
   let list l = List.iter (lint_source ctx) l in
   let opt o = Option.iter (lint_source ctx) o in
@@ -924,14 +1173,30 @@ let rec lint_source ctx (i : _ Ast.instr) =
       in
       lint_condition ctx cond;
       lint_source ctx c
-  | Block { block; _ } | Loop { block; _ } | TryTable { block; _ } ->
+  | Loop { label; block; _ } ->
+      (* An unlabelled loop can never be a branch target; a labelled one is
+         checked once the body is typed, with the unused labels. *)
+      (match label with
+      | None ->
+          let start = i.info.loc_start in
+          Error.loop_runs_once ctx.diagnostics ~labelled:false
+            ~location:
+              {
+                loc_start = start;
+                loc_end = { start with pos_cnum = start.pos_cnum + 4 };
+              }
+      | Some l ->
+          ctx.loop_labels :=
+            IntSet.add l.info.loc_start.pos_cnum !(ctx.loop_labels));
       list block.desc
+  | Block { block; _ } | TryTable { block; _ } -> list block.desc
   | Try { block; catches; catch_all; _ } ->
       list block.desc;
       List.iter (fun (_, b) -> list b.Annot.desc) catches;
       Option.iter (fun b -> list b.Annot.desc) catch_all
   | TryCatch { block; arms; _ } ->
       list block.desc;
+      lint_try_arms ctx arms;
       List.iter (fun a -> list a.arm_body.desc) arms
   | Call (t, args) | TailCall (t, args) ->
       lint_source ctx t;
@@ -1004,6 +1269,7 @@ let rec lint_source ctx (i : _ Ast.instr) =
       List.iter (fun (_, b) -> list b.Annot.desc) arms
   | Match { scrutinee; arms; default } ->
       lint_source ctx scrutinee;
+      lint_match_arms ctx (List.map snd arms) default;
       List.iter (fun (_, b) -> list b.Annot.desc) arms;
       list default.desc
   | Let (bindings, body) ->

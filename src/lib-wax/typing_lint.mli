@@ -136,6 +136,21 @@ val lint_precedence :
 *)
 
 val lint_source : Typing_env.module_context -> Ast.location Ast.instr -> unit
+(** Report a [loop] that nothing branches to: it runs once. The source walk
+    reports an unlabelled one; a labelled one is reported once the body is
+    typed, at its unused label, in place of an unused-label warning. *)
+
+val lint_call_order :
+  Typing_env.module_context ->
+  late:Ast.location Ast.instr ->
+  Ast.location Ast.instr list ->
+  unit
+(** Report a call whose [late] operand (a function reference, a table index, a
+    continuation) is evaluated after the arguments although written before them,
+    when it has a side effect and an argument has one or may trap. *)
+
+val report_loop_runs_once :
+  Typing_env.module_context -> location:Ast.location -> unit
 (** Walk the source AST and report the purely-syntactic lints (constant
     conditions, eager [?:], precedence, redundant self-assignment, a pointless
     drop). The orchestrator that dispatches to the checks above. *)

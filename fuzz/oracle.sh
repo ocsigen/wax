@@ -854,22 +854,24 @@ fi
 # warning that fires on one text form but not the equivalent other is a parity
 # break (e.g. shift-count-overflow, a tautological comparison, a constant trap).
 # Compare the SET of warning codes — locations differ between the two forms —
-# minus the intentionally one-sided lints (precedence is wax-only; eager-select's
-# wasm side covers only folded selects; the naming lints fire only while
-# decompiling wasm->wax, never in a `check`).
-parity_excl='precedence|eager-select|naming-conflict|reserved-word-rename|generated-name|compound-assignment|field-punning|redundant-annotation'
+# minus the intentionally one-sided lints (precedence, arm-fallthrough,
+# call-order and bitwise-condition are wax-only: they are about Wax syntax, the
+# arms of a match or try, the written order of a call's operands, or an infix
+# `&` condition; eager-select's wasm side covers only folded selects; the
+# naming lints fire only while decompiling wasm->wax, never in a `check`).
+parity_excl='precedence|arm-fallthrough|call-order|bitwise-condition|eager-select|naming-conflict|reserved-word-rename|generated-name|compound-assignment|field-punning|redundant-annotation'
 # Value-dependent lints read an operand's VALUE or concrete TYPE. A hole ([_]) or
 # under-specified literal ([{}]) in the decompiled wax hides that from the typer,
 # while the lowered wat exposes the concrete operand to the validator — so a
 # one-sided fire on such a program is a decompiler-representation artifact, not a
-# linter gap. [unused-label] and [dead-code] join them: a hole marks decompiled
+# linter gap. [unused-label], [loop-runs-once] and [dead-code] join them: a hole marks decompiled
 # code, whose dead statements ([_] after a [return]/[br], a [br_on_null 'l _]
 # past an unconditional [br]) are dropped or collapsed by lowering — so the wax
 # form flags the dead statement (or counts the dead label use) while the lowered
 # wat, having nothing there, does not. They stay compared on hole-free wax (where
 # a genuine gap surfaces: both linters agree on hand-written Wax), and are
 # dropped only when the wax form below contains a hole or an empty struct literal.
-value_lints='shift-count-overflow|constant-trap|constant-condition|tautological-comparison|redundant-operation|cast-always-fails|unused-result|unused-label|dead-code'
+value_lints='shift-count-overflow|constant-trap|constant-condition|tautological-comparison|redundant-operation|cast-always-fails|unused-result|unused-label|loop-runs-once|dead-code'
 lint_codes() { # $1 = file; $2 = exclusion regex (extended-regex, whole-line)
   timeout -k 5 "$TIMEOUT" "$WAX" check -W all=warning \
     --error-format json "$1" 2>&1 >/dev/null \
