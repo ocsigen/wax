@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-c0ba9545.js";
+            window.path_to_searchindex_js = "searchindex-45be5f3d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-15e75985.js"></script>
@@ -449,6 +449,35 @@ a quick-fix <code>edit</code> that wraps the tighter-binding sub-expression in
 parentheses.</p>
 </li>
 <li>
+<p><code>arm-fallthrough</code> (group <code>correctness</code>): an arm of a <code>match</code> or <code>try</code>
+that can finish, and so runs on into the code of the next arm. Only
+reported when that is certain from the arm’s shape, and, for a
+<code>try</code>, when the next arm takes no payload: passing a payload on to
+the next arm is the intended use. An empty arm is how two cases share
+a body and is not reported. Shown by default. Wax-only.</p>
+</li>
+<li>
+<p><code>loop-runs-once</code> (group <code>correctness</code>): a <code>loop</code> that nothing branches
+back to, so its body runs only once. Reported in place of
+<code>unused-label</code> for a labelled loop; a label starting with <code>_</code> silences
+both. Shown by default.</p>
+</li>
+<li>
+<p><code>call-order</code> (group <code>correctness</code>): a call through a function
+reference, a table or a continuation, where the reference, table
+index or continuation has a side effect and an argument has one too
+or may trap. WebAssembly evaluates the arguments first, so
+<code>pick()(arg())</code> calls <code>arg</code> before <code>pick</code>. Shown by default.
+Wax-only.</p>
+</li>
+<li>
+<p><code>bitwise-condition</code> (group <code>correctness</code>): a condition <code>a &amp; b</code> where
+one side is a test (a comparison, <code>!</code>, <code>is</code>) and the other is neither
+a test nor a constant. A test is 0 or 1, so only the lowest bit of the
+other value counts. <strong>Hidden by default</strong>: it cannot tell a variable
+used as a flag, which only holds 0 or 1, from any other value. Wax-only.</p>
+</li>
+<li>
 <p><code>redundant-operation</code> (group <code>redundant</code>): an operation with no effect
 on its result: an arithmetic identity (<code>x + 0</code>, <code>x * 1</code>, <code>x &lt;&lt; 0</code>, …),
 an absorbing operand (<code>x * 0</code>, <code>x &amp; 0</code>), two identical operands
@@ -531,9 +560,10 @@ text input; the <code>unused</code>/<code>correctness</code> lints are turned on
 when converting a Wasm module to Wax.</li>
 <li>Almost all of these lints apply to WebAssembly text/binary input as well
 as Wax: the Wasm validator runs the same checks, so <code>wax check foo.wat</code>
-reports them. (The exceptions are <code>precedence</code>, which is Wax-only since
-WAT/Wasm have no infix precedence, and <code>eager-select</code>, whose Wasm side
-covers only a folded <code>select</code>.) On Wasm input <code>unused-result</code> covers discarding a constant or
+reports them. (The exceptions are <code>precedence</code>, <code>arm-fallthrough</code>,
+<code>call-order</code> and <code>bitwise-condition</code>, which are about Wax syntax and so
+Wax-only, and <code>eager-select</code>, whose Wasm side covers only a folded
+<code>select</code>.) On Wasm input <code>unused-result</code> covers discarding a constant or
 a pure <code>local.get</code>/<code>global.get</code> read; for <code>unused-label</code> a numeric <code>br N</code>
 counts as a use of the label <code>N</code> levels out; <code>cast-always-fails</code> and
 <code>redundant-operation</code> reason about <code>ref.cast</code>/<code>ref.test</code> and constant

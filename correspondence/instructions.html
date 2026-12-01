@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c0ba9545.js";
+            window.path_to_searchindex_js = "../searchindex-45be5f3d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-15e75985.js"></script>
@@ -362,14 +362,14 @@ operator with <code>x</code> as its <em>left</em> operand) and reconstructs the 
 <tr><th>Wasm</th><th>Wax</th></tr>
 </thead>
 <tbody>
-<tr><td><code>block</code></td><td><code>do { ... }</code> or <code>{ ... }</code></td></tr>
+<tr><td><code>block</code></td><td><code>do { ... }</code></td></tr>
 <tr><td><code>loop</code></td><td><code>loop { ... }</code></td></tr>
 <tr><td><code>loop</code> + leading back-<code>br</code> idiom</td><td><code>while cond { ... }</code></td></tr>
 <tr><td><code>loop { if c { block 'l {...}; step; br } }</code></td><td><code>'l: while c : (step) { ... }</code> (continue-expression)</td></tr>
 <tr><td><code>loop</code> + trailing back-<code>br_if</code> idiom</td><td><code>loop { ... br_if 'l cond; }</code> (kept as a plain loop)</td></tr>
 <tr><td><code>if ... else ...</code></td><td><code>if cond { ... } else { ... }</code></td></tr>
 <tr><td><code>br $l</code></td><td><code>br 'l</code></td></tr>
-<tr><td><code>br_if $l</code></td><td><code>br_if 'l cond</code></td></tr>
+<tr><td><code>br_if $l</code></td><td><code>br_if 'l cond</code>, or <code>br_if 'l (val, cond)</code> with a value</td></tr>
 <tr><td><code>br_table $l* $ld</code></td><td><code>br_table ['l1, 'l2, else 'ld] val</code></td></tr>
 <tr><td><code>br_on_null $l</code></td><td><code>br_on_null 'l val</code></td></tr>
 <tr><td><code>br_on_non_null $l</code></td><td><code>br_on_non_null 'l val</code></td></tr>
@@ -409,10 +409,10 @@ Labels are identifiers starting with <code>'</code> followed by a colon.</p>
 <span class="hljs-symbol">'my_loop</span>: <span class="hljs-keyword">loop</span> { ... }</span></pre>
 
 <p>Block types (signatures) can be specified using <code>(param) -&gt; result</code> syntax or a single value type.
-If no type is specified, the <code>do</code> keyword is optional.</p>
+If no type is specified, the block is written <code>do { ... }</code>; the <code>do</code> is required, since a bare <code>{ ... }</code> is a struct literal.</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">do</span> (<span class="hljs-type">i32</span>) -&gt; <span class="hljs-type">i32</span> { ... }
 <span class="hljs-keyword">do</span> <span class="hljs-type">i32</span> { ... }
-{ ... }                  ;; equivalent to <span class="hljs-keyword">do</span> { ... }
+<span class="hljs-keyword">do</span> { ... }
 <span class="hljs-keyword">if</span> cond =&gt; (<span class="hljs-type">i32</span>) -&gt; <span class="hljs-type">i32</span> { ... } <span class="hljs-keyword">else</span> { ... }</span></pre>
 
 <p>A single result type can be <strong>inferred</strong>, so converting from WebAssembly drops
@@ -485,10 +485,13 @@ and <a href="../language.html#match"><code>match</code></a>.</p>
 <code>br_table</code> in the innermost block and the case bodies (which fall through) after
 their blocks; a <code>br_table</code> matching that dense void-switch shape decompiles back
 to <code>dispatch</code>:</p>
-<pre><code>(block $big (block $b (block $a           dispatch x ['zero, 'one, else 'big] {
-  (br_table $a $b $big (local.get $x)))     'big:  { … }
-  … 'one body …) … 'big body …)             'one:  { … }
-                                            'zero: { … } }
+<pre><code>(block $big                                    dispatch x ['zero, 'one, else 'big] {
+  (block $one                                    'zero: { … }
+    (block $zero                                 'one:  { … }
+      (br_table $zero $one $big (local.get $x)))   'big:  { … }
+    … 'zero body …)                            }
+  … 'one body …)
+… 'big body …
 </code></pre>
 <p><code>match</code> is a multi-way type test. It lowers to a ladder of blocks threading the
 scrutinee through <code>br_on_cast</code> (and <code>br_on_null</code> for a <code>null</code> arm), each branch
@@ -679,7 +682,7 @@ that can be dropped.</p>
 </tbody>
 </table>
 </div>
-<p>No intrinsic can clash with a module entity name: the free-function intrinsics are written as <code>v128::</code>/<code>i64::</code> qualified paths and every other is a method on a receiver, so a function may freely be named e.g. <code>v128_bitselect</code> without any renaming.</p>
+<p>No intrinsic can clash with a module entity name: the free-function intrinsics are written as qualified paths (<code>v128::</code>, <code>i64::</code>, <code>atomic::fence()</code>) and every other is a method on a receiver, so a function may freely be named e.g. <code>v128_bitselect</code> without any renaming.</p>
 <p>Nor with a struct field name. A method call is read as an intrinsic only when the receiver’s type admits it, so a struct with a function-pointer field named after one of them keeps its indirect call, whatever the argument count:</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">type</span> <span class="hljs-type">copier</span> = <span class="hljs-keyword">fn</span>(<span class="hljs-type">i32</span>, <span class="hljs-type">i32</span>, <span class="hljs-type">i32</span>, <span class="hljs-type">i32</span>) -&gt; <span class="hljs-type">i32</span>;
 <span class="hljs-keyword">type</span> <span class="hljs-type">holder</span> = { copy: &amp;<span class="hljs-type">copier</span> };
@@ -710,7 +713,7 @@ that can be dropped.</p>
 </tbody>
 </table>
 </div>
-<p>A bare narrow load (<code>m.load8(p)</code> with no cast) defaults to unsigned <code>i32</code>, like <code>array.get_u</code>. The store value’s <code>i32</code>/<code>i64</code> type is inferred from the operand.</p>
+<p>A narrow load always needs its cast, written on the load itself: a bare <code>m.load8(p)</code> is an error, as is a bare read of a packed array element or struct field. The store value’s <code>i32</code>/<code>i64</code> type is inferred from the operand.</p>
 <p>The <code>offset</code> and <code>align</code> of the access (both constant integers) are optional labelled arguments, written after the operands in either order:</p>
 <pre class="wax-highlight"><span class="hljs wax-code">m.<span class="hljs-title">load32</span>(p);                        <span class="hljs-comment">// i32.load</span>
 m.<span class="hljs-title">load32</span>(p, offset: <span class="hljs-number">16</span>);            <span class="hljs-comment">// i32.load offset=16</span>
@@ -736,7 +739,7 @@ m.<span class="hljs-title">load32</span>(p, align: <span class="hljs-number">1</
 </table>
 </div>
 <h3 id="atomics"><a class="header" href="#atomics">Atomics</a></h3>
-<p>Atomic accesses (the threads proposal) are methods on a memory, following the scalar-access naming convention: the access width is in the method name (<code>atomic_load16</code>, <code>atomic_rmw_add8</code>), the <code>i32</code>/<code>i64</code> value type comes from the operand and result types, and a narrow load is resolved by an <code>as iN_u</code> cast. The narrow accesses are the zero-extending <code>_u</code> forms, the only kind that exists, so no suffix or cast signedness choice arises (<code>as iN_s</code> on a narrow atomic load is rejected; <code>atomic_load32(p) as i64_s</code> has no fused form and compiles as <code>i32.atomic.load</code> then <code>i64.extend_i32_s</code>). They take the same labelled <code>offset:</code> argument as the other accesses; an <code>align:</code> argument is accepted but must be exactly the natural alignment (the access width from the name), which is also the default. <code>atomic.fence</code> has no memory operand and is the <a href="language.html#qualified-intrinsics"><code>atomic::fence()</code></a> intrinsic.</p>
+<p>Atomic accesses (the threads proposal) are methods on a memory, following the scalar-access naming convention: the access width is in the method name (<code>atomic_load16</code>, <code>atomic_rmw_add8</code>), the <code>i32</code>/<code>i64</code> value type comes from the operand and result types, and a narrow load is resolved by an <code>as iN_u</code> cast. The narrow accesses are the zero-extending <code>_u</code> forms, the only kind that exists, so no suffix or cast signedness choice arises (<code>as iN_s</code> on a narrow atomic load is rejected; <code>atomic_load32(p) as i64_s</code> has no fused form and compiles as <code>i32.atomic.load</code> then <code>i64.extend_i32_s</code>). They take the same labelled <code>offset:</code> argument as the other accesses; an <code>align:</code> argument is accepted but must be exactly the natural alignment (the access width from the name), which is also the default. <code>atomic.fence</code> has no memory operand and is the <a href="../language.html#qualified-intrinsics"><code>atomic::fence()</code></a> intrinsic.</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -770,11 +773,11 @@ m.<span class="hljs-title">load32</span>(p, align: <span class="hljs-number">1</
 <tr><td><code>table.set $t</code></td><td><code>t[i] = v</code></td></tr>
 <tr><td><code>call_indirect $t (type $ft)</code></td><td><code>(t[i] as &amp;?ft)(args)</code></td></tr>
 <tr><td><code>call_indirect $t (result i32)</code></td><td><code>(t[i] as &amp;?fn() -&gt; i32)(args)</code></td></tr>
-<tr><td><code>return_call_indirect $t (type $ft)</code></td><td><code>return (t[i] as &amp;?ft)(args)</code></td></tr>
+<tr><td><code>return_call_indirect $t (type $ft)</code></td><td><code>become (t[i] as &amp;?ft)(args)</code></td></tr>
 </tbody>
 </table>
 </div>
-<p><code>call_indirect</code> is reconstructed from this pattern on conversion to WAT/Wasm, so it round-trips. The cast target names the callee’s function type, a defined type (<code>ft</code>) or an inline one written <code>fn(params) -&gt; results</code> (used when the WAT type is anonymous), and matches the table’s element type: for a <code>funcref</code> table (the usual case) it is the nullable <code>&amp;?ft</code>, as shown. When the element type is already a non-null <code>&amp;ft</code>, the cast may be omitted (<code>t[i](args)</code>).</p>
+<p><code>call_indirect</code> is reconstructed from this pattern on conversion to WAT/Wasm, so it round-trips. The cast target names the callee’s function type, a defined type (<code>ft</code>) or an inline one written <code>fn(params) -&gt; results</code> (used when the WAT type is anonymous), and matches the table’s element type: for a <code>funcref</code> table (the usual case) it is the nullable <code>&amp;?ft</code>, as shown. A non-null cast (<code>t[i] as &amp;ft</code>) is accepted too and compiles to the same <code>call_indirect</code>, which traps on a null entry either way. When the element type is already a non-null <code>&amp;ft</code>, the cast may be omitted (<code>t[i](args)</code>).</p>
 <p>The other table operations are methods on the table (an element segment is named directly):</p>
 <div class="table-wrapper">
 <table>

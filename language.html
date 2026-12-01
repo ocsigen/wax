@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-c0ba9545.js";
+            window.path_to_searchindex_js = "searchindex-45be5f3d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-15e75985.js"></script>
@@ -505,13 +505,16 @@ x.<span class="hljs-title">rotl</span>(y)      <span class="hljs-comment">// Rot
 x.<span class="hljs-title">rotr</span>(y)      <span class="hljs-comment">// Rotate right</span></span></pre>
 
 <h3 id="qualified-intrinsics"><a class="header" href="#qualified-intrinsics">Qualified Intrinsics</a></h3>
-<p>Most built-in operations are written as methods on a receiver (<code>x.clz()</code>,
-<code>a.add_i32x4(b)</code> above). The few that have no natural receiver are written
+<p>Most built-in operations are written as methods on a receiver (<code>x.clz()</code>, or
+<code>a.add_i32x4(b)</code> for <a href="#simd-v128">SIMD</a>). The few that have no natural receiver are written
 instead as a <strong>qualified path</strong>, <code>type::member(args)</code>, a built-in free
 function namespaced by the WebAssembly type it belongs to. These names are
 built in, not user functions, and because the <code>::</code> form is distinct from an
 ordinary name it can never clash with your own functions, globals, or locals.</p>
-<p>Two families use this syntax today.</p>
+<p>Two families of these are listed below, <code>v128::</code> and <code>i64::</code>. A few other
+operations use the same form and are described with their feature:
+<a href="#atomics"><code>atomic::fence()</code></a>, and the continuation constructors <code>T::new</code> and
+<code>T::bind</code> (<a href="#stack-switching">stack switching</a>).</p>
 <p><strong><code>v128::</code>: SIMD free functions.</strong> The vector constants (one argument per
 lane) and <code>bitselect</code>, which have no receiver:</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-type">v128</span>::<span class="hljs-title">i32x4</span>(<span class="hljs-number">1</span>, <span class="hljs-number">2</span>, <span class="hljs-number">3</span>, <span class="hljs-number">4</span>)         <span class="hljs-comment">// a v128 constant (also a constant expression)</span>
@@ -564,7 +567,8 @@ to 0 and is in range, so both forms give 0.</p>
 It compiles to nothing. Use it to pin a literal’s width or to widen a
 reference without the runtime machinery of a cast; where <code>as</code> would insert an
 instruction (or a runtime <code>ref.cast</code>), an ascription that does not hold is a
-compile-time error instead.</p>
+compile-time error instead. (A continuation type is the exception: there <code>as</code>
+also compiles to nothing; see <a href="#stack-switching">stack switching</a>.)</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">let</span> x = (<span class="hljs-number">1</span> : <span class="hljs-type">i64</span>);        <span class="hljs-comment">// pin the literal's width</span>
 (<span class="hljs-title">make_point</span>() : &amp;?<span class="hljs-type">any</span>);   <span class="hljs-comment">// widen the reference, no instruction</span></span></pre>
 
@@ -746,10 +750,12 @@ leading-<code>while</code> form. Write it directly as a <code>loop</code> with a
 }</span></pre>
 
 <h3 id="labels-and-branches"><a class="header" href="#labels-and-branches">Labels and Branches</a></h3>
-<p>Labels start with <code>'</code> and prefix a block, loop, <code>if</code>, or <code>try</code>. A branch targets
-a label; <strong>where</strong> it lands depends on the labelled construct: branching to a
-block, <code>if</code>, or <code>try</code> jumps <em>past</em> it (an exit), while branching to a <code>loop</code>
-jumps to its <em>start</em> (an iteration, see <a href="#loops">Loops</a>).</p>
+<p>Labels start with <code>'</code> and prefix a block, <code>loop</code>, <code>while</code>, <code>if</code> or <code>try</code>, or a
+function’s body (<code>fn f() -&gt; i32 'body: { … }</code>). A branch targets a label;
+<strong>where</strong> it lands depends on the labelled construct: branching to a block,
+<code>if</code>, <code>try</code> or function body jumps <em>past</em> it (an exit), while branching to a
+<code>loop</code> or <code>while</code> jumps back to its <em>start</em> (an iteration, see
+<a href="#loops">Loops</a>).</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-symbol">'done</span>: <span class="hljs-keyword">do</span> {
     <span class="hljs-keyword">if</span> condition {
         <span class="hljs-keyword">br</span> <span class="hljs-symbol">'done</span>;   <span class="hljs-comment">// jump past the block (exits it)</span>
@@ -764,7 +770,11 @@ jumps to its <em>start</em> (an iteration, see <a href="#loops">Loops</a>).</p>
 
 <p>The labels in a <code>br_table</code> are separated by commas, and the mandatory final
 <code>else</code> gives the fallback for an out-of-range index. A branch also carries any values its target
-expects: a <code>do i32</code> target receives an <code>i32</code>, and so on.</p>
+expects: a <code>do i32</code> target receives an <code>i32</code>, and so on. The value follows the
+label, <code>br 'l v;</code>, and several values go in parentheses, <code>br 'l (a, b);</code>. For
+<code>br_if</code>, the values and the condition go in one parenthesized list, the
+condition last: <code>br_if 'l (v, cond);</code>. When it does not branch, <code>br_if</code> leaves
+the values in place.</p>
 <p>Four more branch instructions test a reference and branch on the result, passing
 the refined reference to the target. They appear mainly in Wax decompiled from
 WebAssembly; hand-written code usually reaches for <a href="#match"><code>match</code></a>, a
@@ -853,10 +863,10 @@ table. A bracket maps an index to a case label (with an <code>else</code> defaul
 out-of-range index), and each arm gives that case’s body:</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">fn</span> <span class="hljs-title">classify</span>(x: <span class="hljs-type">i32</span>) -&gt; <span class="hljs-type">i32</span> {
     <span class="hljs-keyword">dispatch</span> x [<span class="hljs-symbol">'zero</span>, <span class="hljs-symbol">'one</span>, <span class="hljs-symbol">'two</span>, <span class="hljs-keyword">else</span> <span class="hljs-symbol">'big</span>] {
-        <span class="hljs-symbol">'big</span>:  { <span class="hljs-keyword">return</span> <span class="hljs-number">99</span>; }
-        <span class="hljs-symbol">'two</span>:  { <span class="hljs-keyword">return</span> <span class="hljs-number">30</span>; }
-        <span class="hljs-symbol">'one</span>:  { <span class="hljs-keyword">return</span> <span class="hljs-number">20</span>; }
         <span class="hljs-symbol">'zero</span>: { <span class="hljs-keyword">return</span> <span class="hljs-number">10</span>; }
+        <span class="hljs-symbol">'one</span>:  { <span class="hljs-keyword">return</span> <span class="hljs-number">20</span>; }
+        <span class="hljs-symbol">'two</span>:  { <span class="hljs-keyword">return</span> <span class="hljs-number">30</span>; }
+        <span class="hljs-symbol">'big</span>:  { <span class="hljs-keyword">return</span> <span class="hljs-number">99</span>; }
     }
 }</span></pre>
 
@@ -869,16 +879,16 @@ distinct.</p>
 <p><code>dispatch</code> lowers to one nested block per case, with the <code>br_table</code> in the
 innermost block and each case body just after its block. As in a C <code>switch</code>,
 cases <strong>fall through</strong>: reaching a case runs its body and then falls into the
-<em>next</em> arm listed, unless it branches away first. So the arms are written in
-fall-through order, which is the reverse of the bracket’s index order: the
-last arm is the one index <code>0</code> reaches. The example above gives each case its
+<em>next</em> arm listed, unless it branches away first. The arms may be listed in
+any order: that order is the fall-through order, while the bracket alone
+decides which arm each index reaches. The example above gives each case its
 own result via <code>return</code>; to break out instead, branch to an enclosing label:</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">let</span> r: <span class="hljs-type">i32</span>;
 <span class="hljs-symbol">'done</span>: <span class="hljs-keyword">do</span> {
     <span class="hljs-keyword">dispatch</span> x [<span class="hljs-symbol">'zero</span>, <span class="hljs-symbol">'one</span>, <span class="hljs-keyword">else</span> <span class="hljs-symbol">'two</span>] {
-        <span class="hljs-symbol">'two</span>:  { r = <span class="hljs-number">30</span>; }
-        <span class="hljs-symbol">'one</span>:  { r = <span class="hljs-number">20</span>; <span class="hljs-keyword">br</span> <span class="hljs-symbol">'done</span>; }
         <span class="hljs-symbol">'zero</span>: { r = <span class="hljs-number">10</span>; <span class="hljs-keyword">br</span> <span class="hljs-symbol">'done</span>; }
+        <span class="hljs-symbol">'one</span>:  { r = <span class="hljs-number">20</span>; <span class="hljs-keyword">br</span> <span class="hljs-symbol">'done</span>; }
+        <span class="hljs-symbol">'two</span>:  { r = <span class="hljs-number">30</span>; }
     }
 }</span></pre>
 
@@ -907,8 +917,12 @@ reference type; it is evaluated once.</p>
 block. The scrutinee is threaded through a <code>br_on_cast</code> (or <code>br_on_null</code> for a
 <code>null</code> arm) chain in the innermost block; each test, on success, branches <em>out</em>
 to its arm’s block carrying the narrowed value, and the arm body follows that
-block. As with <code>dispatch</code>, an arm’s body must leave the <code>match</code> (here each
-<code>return</code>s); to continue past it, branch to an enclosing label. When no test
+block. As with <code>dispatch</code>, an arm that completes runs on into the code of the
+arm after it, so each arm here ends with <code>return</code>; to continue after the
+<code>match</code> instead, branch to an enclosing label. The compiler reports an arm
+that certainly finishes: with an error when the next arm binds a value, which
+the arm does not provide, and otherwise with the
+<a href="cli.html#warnings"><code>arm-fallthrough</code></a> warning. When no test
 matches, the chain falls through to a <code>br</code> past all the arm bodies, and the
 default follows the escape block as trailing code, so reaching it falls through
 to whatever comes after, including the rest of the enclosing block:</p>
@@ -1000,14 +1014,22 @@ is the start only in some configurations (at most one start per configuration):<
 <pre class="wax-highlight"><span class="hljs wax-code">result = <span class="hljs-title">my_function</span>(arg1, arg2);</span></pre>
 
 <h3 id="indirect-calls"><a class="header" href="#indirect-calls">Indirect Calls</a></h3>
-<p>Writing a function’s name without calling it is a reference to that function (a
-<code>&amp;func</code> value). This is how you get one: to store in a global or a
-<a href="#tables-and-element-segments">table</a>, or to pass as an argument.</p>
+<p>Writing a function’s name without calling it is a reference to that function,
+typed with the function’s signature. This is how you get one: to store in a
+global or a <a href="#tables-and-element-segments">table</a>, or to pass as an argument.</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">const</span> handler: &amp;<span class="hljs-type">callback</span> = inc;   <span class="hljs-comment">// a reference to `inc`, not a call</span></span></pre>
 
-<p>Call through such a reference by casting it to the expected function type:</p>
+<p>A reference whose type is a function type is called like a function:</p>
+<pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-title">handler</span>(arg)</span></pre>
+
+<p>A reference typed only <code>&amp;func</code> or <code>&amp;?func</code>, such as an element of a table of
+functions, does not say what it takes. Cast it to the function type first; the
+cast is checked when it runs:</p>
 <pre class="wax-highlight"><span class="hljs wax-code">(func_ref <span class="hljs-keyword">as</span> &amp;?<span class="hljs-type">callback</span>)(arg)</span></pre>
 
+<p>The arguments are evaluated before the function reference, because WebAssembly
+takes the reference last: in <code>pick()(arg())</code>, <code>arg()</code> runs first. Likewise, a
+call through a table evaluates the arguments before the table index.</p>
 <h2 id="imports-and-exports"><a class="header" href="#imports-and-exports">Imports and Exports</a></h2>
 <p>A module talks to its host through imports and exports.</p>
 <p><strong>Export</strong> a definition under a name with <code>#[export = "name"]</code>. It applies to
@@ -1438,7 +1460,7 @@ show; <code>load32</code>/<code>load64</code> and the stores need none.</p>
 
 funcs[i]                              <span class="hljs-comment">// table.get</span>
 funcs[i] = g;                         <span class="hljs-comment">// table.set</span>
-(funcs[i] <span class="hljs-keyword">as</span> &amp;<span class="hljs-type">cmp</span>)(x, y)              <span class="hljs-comment">// indirect call (call_indirect)</span></span></pre>
+(funcs[i] <span class="hljs-keyword">as</span> &amp;?<span class="hljs-type">cmp</span>)(x, y)             <span class="hljs-comment">// indirect call (call_indirect)</span></span></pre>
 
 <p>The table-management instructions are method calls on the table (and <code>drop</code> on
 an element segment):</p>
@@ -1460,6 +1482,8 @@ is required; write <code>()</code> for no payload:</p>
 <span class="hljs-keyword">tag</span> <span class="hljs-title">overflow</span>(<span class="hljs-type">i32</span>);          <span class="hljs-comment">// carries an i32</span>
 <span class="hljs-keyword">tag</span> <span class="hljs-title">pair</span>(<span class="hljs-type">i32</span>, <span class="hljs-type">f64</span>);         <span class="hljs-comment">// carries several values</span></span></pre>
 
+<p>A payload value may be named, as a function parameter is:
+<code>tag overflow(amount: i32);</code>. The name is kept in WAT.</p>
 <p>A tag may also declare a <strong>result type</strong>, written like a function signature.
 This is used by <a href="#stack-switching">stack switching</a>: resuming a suspended
 continuation hands this value back to the <code>suspend</code> expression.</p>
@@ -1491,8 +1515,8 @@ usual.</li>
 </ul>
 <p>An early arm that produces the result escapes explicitly through a label on
 the try: the label is the join, so branching to it exits the try carrying the
-value, block-like. (In expression position no label can prefix the try, so
-such an arm must diverge, or the code restructures.)</p>
+value, block-like. This works in expression position too, as in
+<code>let r = 't: try i32 { … } catch { … };</code>.</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">fn</span> <span class="hljs-title">lookup</span>(k: <span class="hljs-type">i32</span>) -&gt; <span class="hljs-type">i32</span> {
     <span class="hljs-symbol">'t</span>: <span class="hljs-keyword">try</span> <span class="hljs-type">i32</span> {
         <span class="hljs-title">find</span>(k);                     <span class="hljs-comment">// may throw `overflow` or `timeout`</span>
@@ -1561,7 +1585,8 @@ target is a <em>compile-time ascription</em>, not a cast: it is accepted exactly
 it is a provable no-op — the operand’s type is already a subtype of the target
 (<code>(c as &amp;k0).resume(x)</code> resumes through the supertype signature, selecting the
 <code>resume $k0</code> immediate), a <code>null</code> literal with a nullable target, or dead code
-the ascription pins — and it compiles to no instruction. A <code>&amp;cont</code> can never
+the ascription pins — and it compiles to no instruction. The ascription form
+<code>(c : &amp;k0)</code> is accepted in the same cases and means the same. A <code>&amp;cont</code> can never
 be <em>narrowed</em>: an abstract reference cannot be resumed, and no cast can fix it,
 so give the value its precise type where it is introduced (a parameter, local
 or block-result annotation). <code>is</code> and <code>br_on_cast</code> reject continuation targets
@@ -1754,9 +1779,9 @@ ocaml_version &gt;= (5, 1, 0)
     <span class="hljs-keyword">return</span> s;
 }</span></pre>
 
-<p>The conditions are <strong>not evaluated</strong> by the compiler; they are preserved for a downstream preprocessor. The <code>#[if]</code> and <code>#[else]</code> branches are <strong>mutually exclusive</strong> (they never coexist), so, for instance, the same name may be defined in both. A <a href="#type-aliases">type alias</a> defined in both branches lets the code outside them use a type that differs between configurations.</p>
+<p>Unless <a href="cli.html"><code>-D</code></a> gives their variables values (see below), the compiler does <strong>not evaluate</strong> the conditions: it keeps them in its output, for a later tool to resolve. The <code>#[if]</code> and <code>#[else]</code> branches are <strong>mutually exclusive</strong> (they never coexist), so, for instance, the same name may be defined in both. A <a href="#type-aliases">type alias</a> defined in both branches lets the code outside them use a type that differs between configurations.</p>
 <p>Variables can be given values on the command line with <a href="cli.html"><code>-D</code>/<code>--define</code></a>, which specializes the conditionals: a condition that becomes fully determined causes its conditional to be removed (the surviving branch is spliced in), and one that still mentions unset variables is kept with its condition simplified. For example, <code>wax -D debug=true</code> turns <code>#[if(all(debug, target = "wasi"))]</code> into <code>#[if(target = "wasi")]</code>, and <code>wax -D debug=false</code> removes that conditional altogether.</p>
-<p>When type checking is enabled (<code>--validate</code>), every reachable combination of conditions is checked independently. Because branches are mutually exclusive, a name defined in both the <code>#[if]</code> and <code>#[else]</code> branch is accepted. An error that occurs only under some conditions is reported together with the assumption that makes it reachable:</p>
+<p>Whenever the code is type-checked (by <code>wax check</code>, or before it is converted to another format), every reachable combination of conditions is checked independently. Because branches are mutually exclusive, a name defined in both the <code>#[if]</code> and <code>#[else]</code> branch is accepted. An error that occurs only under some conditions is reported together with the assumption that makes it reachable:</p>
 <pre><code>Error: This instruction has type float but is expected to have type i32.
  ──➤  example.wax:4:16
 Hint: reachable when not debug

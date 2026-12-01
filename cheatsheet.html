@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-c0ba9545.js";
+            window.path_to_searchindex_js = "searchindex-45be5f3d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-15e75985.js"></script>
@@ -199,7 +199,7 @@ bottom types <code>none nofunc noextern noexn nocont</code>.</p>
 
 <h2 id="variables"><a class="header" href="#variables">Variables</a></h2>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">let</span> x: <span class="hljs-type">i32</span> = <span class="hljs-number">0</span>;           <span class="hljs-comment">// local (type or initializer may be omitted)</span>
-<span class="hljs-keyword">let</span> (q, r) = <span class="hljs-title">divmod</span>(a);   <span class="hljs-comment">// bind several results</span>
+<span class="hljs-keyword">let</span> (q, r) = <span class="hljs-title">divmod</span>(a, b); <span class="hljs-comment">// bind several results</span>
 <span class="hljs-keyword">const</span> PI: <span class="hljs-type">f64</span> = <span class="hljs-number">3.14</span>;     <span class="hljs-comment">// immutable global</span>
 <span class="hljs-keyword">let</span> counter: <span class="hljs-type">i32</span> = <span class="hljs-number">0</span>;     <span class="hljs-comment">// mutable global</span>
 x = <span class="hljs-number">1</span>;                    <span class="hljs-comment">// assign</span>
@@ -259,7 +259,7 @@ a.<span class="hljs-title">fill</span>(i, v, n)   a.<span class="hljs-title">cop
 <span class="hljs-keyword">import</span> <span class="hljs-string">"env"</span> { <span class="hljs-keyword">fn</span> <span class="hljs-title">log</span>(x: <span class="hljs-type">i32</span>); }         <span class="hljs-comment">// import block</span>
 <span class="hljs-meta">#[export = </span><span class="hljs-string">"name"</span><span class="hljs-meta">]</span> <span class="hljs-keyword">fn</span> <span class="hljs-title">f</span>() { }            <span class="hljs-comment">// export</span>
 <span class="hljs-meta">#[start]</span> <span class="hljs-keyword">fn</span> <span class="hljs-title">init</span>() { }                   <span class="hljs-comment">// start function</span>
-<span class="hljs-meta">#[if(cond)]</span> ... <span class="hljs-meta">#[else]</span> ...              <span class="hljs-comment">// conditional compilation</span></span></pre>
+<span class="hljs-meta">#[if(cond)]</span> { ... } <span class="hljs-meta">#[else]</span> { ... }      <span class="hljs-comment">// conditional compilation</span></span></pre>
 
 <h2 id="memory-access"><a class="header" href="#memory-access">Memory access</a></h2>
 <pre class="wax-highlight"><span class="hljs wax-code">m.<span class="hljs-title">load32</span>(p)   m.<span class="hljs-title">load8</span>(p) <span class="hljs-keyword">as</span> <span class="hljs-type">i32_u</span>   m.<span class="hljs-title">store16</span>(p, v);   <span class="hljs-comment">// load / store (width in name)</span>

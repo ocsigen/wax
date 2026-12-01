@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-c0ba9545.js";
+            window.path_to_searchindex_js = "searchindex-45be5f3d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-15e75985.js"></script>
@@ -288,8 +288,10 @@ and the literal takes the ascribed width.</p>
 }</span></pre>
 
 <h3 id="equivalent-wat-3"><a class="header" href="#equivalent-wat-3">Equivalent WAT</a></h3>
-<pre class="wax-highlight"><span class="hljs wax-code">(<span class="hljs-keyword">func</span> <span class="hljs-variable">$find_first_zero</span> (<span class="hljs-keyword">export</span> <span class="hljs-string">"find_first_zero"</span>)
-      (<span class="hljs-keyword">param</span> <span class="hljs-variable">$arr</span> (<span class="hljs-keyword">ref</span> <span class="hljs-variable">$array_i32</span>)) (<span class="hljs-keyword">result</span> <span class="hljs-type">i32</span>)
+<pre class="wax-highlight"><span class="hljs wax-code">(<span class="hljs-keyword">type</span> <span class="hljs-variable">$ints</span> (<span class="hljs-keyword">array</span> <span class="hljs-type">i32</span>))
+
+(<span class="hljs-keyword">func</span> <span class="hljs-variable">$find_first_zero</span> (<span class="hljs-keyword">export</span> <span class="hljs-string">"find_first_zero"</span>)
+      (<span class="hljs-keyword">param</span> <span class="hljs-variable">$arr</span> (<span class="hljs-keyword">ref</span> <span class="hljs-variable">$ints</span>)) (<span class="hljs-keyword">result</span> <span class="hljs-type">i32</span>)
   (<span class="hljs-keyword">local</span> <span class="hljs-variable">$len</span> <span class="hljs-type">i32</span>)
   (<span class="hljs-keyword">local</span> <span class="hljs-variable">$i</span> <span class="hljs-type">i32</span>)
   <span class="hljs-keyword">local.get</span> <span class="hljs-variable">$arr</span>
@@ -307,7 +309,7 @@ and the literal takes the ascribed width.</p>
     <span class="hljs-keyword">end</span>
     <span class="hljs-keyword">local.get</span> <span class="hljs-variable">$arr</span>
     <span class="hljs-keyword">local.get</span> <span class="hljs-variable">$i</span>
-    <span class="hljs-keyword">array.get</span> <span class="hljs-variable">$array_i32</span>
+    <span class="hljs-keyword">array.get</span> <span class="hljs-variable">$ints</span>
     <span class="hljs-keyword">i32.eqz</span>
     <span class="hljs-keyword">if</span>
       <span class="hljs-keyword">local.get</span> <span class="hljs-variable">$i</span>
@@ -317,7 +319,8 @@ and the literal takes the ascribed width.</p>
     <span class="hljs-keyword">i32.const</span> <span class="hljs-number">1</span>
     <span class="hljs-keyword">i32.add</span>
     <span class="hljs-keyword">local.set</span> <span class="hljs-variable">$i</span>
-    <span class="hljs-keyword">br</span> <span class="hljs-variable">$search</span>))</span></pre>
+    <span class="hljs-keyword">br</span> <span class="hljs-variable">$search</span>)
+  <span class="hljs-keyword">unreachable</span>)</span></pre>
 
 <h2 id="while-loops"><a class="header" href="#while-loops">While Loops</a></h2>
 <h3 id="wax-5"><a class="header" href="#wax-5">Wax</a></h3>
@@ -372,26 +375,26 @@ and the literal takes the ascribed width.</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-meta">#[export = </span><span class="hljs-string">"rgb_channel"</span><span class="hljs-meta">]</span>
 <span class="hljs-keyword">fn</span> <span class="hljs-title">rgb_channel</span>(color: <span class="hljs-type">i32</span>, value: <span class="hljs-type">i32</span>) -&gt; <span class="hljs-type">i32</span> {
     <span class="hljs-keyword">dispatch</span> color [<span class="hljs-symbol">'red</span>, <span class="hljs-symbol">'green</span>, <span class="hljs-symbol">'blue</span>, <span class="hljs-keyword">else</span> <span class="hljs-symbol">'bad</span>] {
-        <span class="hljs-symbol">'bad</span>:   { <span class="hljs-keyword">return</span> -<span class="hljs-number">1</span>; }
-        <span class="hljs-symbol">'blue</span>:  { <span class="hljs-keyword">return</span> value &amp; <span class="hljs-number">255</span>; }
-        <span class="hljs-symbol">'green</span>: { <span class="hljs-keyword">return</span> (value &amp; <span class="hljs-number">255</span>) &lt;&lt; <span class="hljs-number">8</span>; }
         <span class="hljs-symbol">'red</span>:   { <span class="hljs-keyword">return</span> (value &amp; <span class="hljs-number">255</span>) &lt;&lt; <span class="hljs-number">16</span>; }
+        <span class="hljs-symbol">'green</span>: { <span class="hljs-keyword">return</span> (value &amp; <span class="hljs-number">255</span>) &lt;&lt; <span class="hljs-number">8</span>; }
+        <span class="hljs-symbol">'blue</span>:  { <span class="hljs-keyword">return</span> value &amp; <span class="hljs-number">255</span>; }
+        <span class="hljs-symbol">'bad</span>:   { <span class="hljs-keyword">return</span> -<span class="hljs-number">1</span>; }
     }
 }</span></pre>
 
 <h3 id="equivalent-wat-5"><a class="header" href="#equivalent-wat-5">Equivalent WAT</a></h3>
 <pre class="wax-highlight"><span class="hljs wax-code">(<span class="hljs-keyword">func</span> <span class="hljs-variable">$rgb_channel</span> (<span class="hljs-keyword">export</span> <span class="hljs-string">"rgb_channel"</span>)
   (<span class="hljs-keyword">param</span> <span class="hljs-variable">$color</span> <span class="hljs-type">i32</span>) (<span class="hljs-keyword">param</span> <span class="hljs-variable">$value</span> <span class="hljs-type">i32</span>) (<span class="hljs-keyword">result</span> <span class="hljs-type">i32</span>)
-  (<span class="hljs-keyword">block</span> <span class="hljs-variable">$red</span>
-    (<span class="hljs-keyword">block</span> <span class="hljs-variable">$green</span>
-      (<span class="hljs-keyword">block</span> <span class="hljs-variable">$blue</span>
-        (<span class="hljs-keyword">block</span> <span class="hljs-variable">$bad</span> (<span class="hljs-keyword">br_table</span> <span class="hljs-variable">$red</span> <span class="hljs-variable">$green</span> <span class="hljs-variable">$blue</span> <span class="hljs-variable">$bad</span> (<span class="hljs-keyword">local.get</span> <span class="hljs-variable">$color</span>)))
-        (<span class="hljs-keyword">return</span> (<span class="hljs-keyword">i32.const</span> <span class="hljs-number">-1</span>)))
-      (<span class="hljs-keyword">return</span> (<span class="hljs-keyword">i32.and</span> (<span class="hljs-keyword">local.get</span> <span class="hljs-variable">$value</span>) (<span class="hljs-keyword">i32.const</span> <span class="hljs-number">255</span>))))
-    (<span class="hljs-keyword">return</span>
-      (<span class="hljs-keyword">i32.shl</span> (<span class="hljs-keyword">i32.and</span> (<span class="hljs-keyword">local.get</span> <span class="hljs-variable">$value</span>) (<span class="hljs-keyword">i32.const</span> <span class="hljs-number">255</span>)) (<span class="hljs-keyword">i32.const</span> <span class="hljs-number">8</span>))))
-  (<span class="hljs-keyword">return</span>
-    (<span class="hljs-keyword">i32.shl</span> (<span class="hljs-keyword">i32.and</span> (<span class="hljs-keyword">local.get</span> <span class="hljs-variable">$value</span>) (<span class="hljs-keyword">i32.const</span> <span class="hljs-number">255</span>)) (<span class="hljs-keyword">i32.const</span> <span class="hljs-number">16</span>))))</span></pre>
+  (<span class="hljs-keyword">block</span> <span class="hljs-variable">$bad</span>
+    (<span class="hljs-keyword">block</span> <span class="hljs-variable">$blue</span>
+      (<span class="hljs-keyword">block</span> <span class="hljs-variable">$green</span>
+        (<span class="hljs-keyword">block</span> <span class="hljs-variable">$red</span> (<span class="hljs-keyword">br_table</span> <span class="hljs-variable">$red</span> <span class="hljs-variable">$green</span> <span class="hljs-variable">$blue</span> <span class="hljs-variable">$bad</span> (<span class="hljs-keyword">local.get</span> <span class="hljs-variable">$color</span>)))
+        (<span class="hljs-keyword">return</span>
+          (<span class="hljs-keyword">i32.shl</span> (<span class="hljs-keyword">i32.and</span> (<span class="hljs-keyword">local.get</span> <span class="hljs-variable">$value</span>) (<span class="hljs-keyword">i32.const</span> <span class="hljs-number">255</span>)) (<span class="hljs-keyword">i32.const</span> <span class="hljs-number">16</span>))))
+      (<span class="hljs-keyword">return</span>
+        (<span class="hljs-keyword">i32.shl</span> (<span class="hljs-keyword">i32.and</span> (<span class="hljs-keyword">local.get</span> <span class="hljs-variable">$value</span>) (<span class="hljs-keyword">i32.const</span> <span class="hljs-number">255</span>)) (<span class="hljs-keyword">i32.const</span> <span class="hljs-number">8</span>))))
+    (<span class="hljs-keyword">return</span> (<span class="hljs-keyword">i32.and</span> (<span class="hljs-keyword">local.get</span> <span class="hljs-variable">$value</span>) (<span class="hljs-keyword">i32.const</span> <span class="hljs-number">255</span>))))
+  (<span class="hljs-keyword">return</span> (<span class="hljs-keyword">i32.const</span> <span class="hljs-number">-1</span>)))</span></pre>
 
 <h2 id="type-match"><a class="header" href="#type-match">Type Match</a></h2>
 <h3 id="wax-7"><a class="header" href="#wax-7">Wax</a></h3>
@@ -851,7 +854,7 @@ module uses, so it compiles and validates with no <code>-X</code> flag.</p>
 
 <h2 id="custom-descriptors"><a class="header" href="#custom-descriptors">Custom Descriptors</a></h2>
 <p>A struct can carry a <em>descriptor</em>: a second struct linked to it by reciprocal
-<a href="correspondence/types.html#descriptors"><code>descriptor</code>/<code>describes</code> clauses</a>. The
+<a href="correspondence/types.html#custom-descriptors"><code>descriptor</code>/<code>describes</code> clauses</a>. The
 descriptor instructions never name the target type: it is recovered from the
 descriptor operand (the type the operand <em>describes</em>), so all of them share one
 <code>descriptor(d)</code> clause. <code>struct.new_desc</code> allocates carrying a descriptor,
