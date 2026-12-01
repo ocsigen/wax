@@ -580,7 +580,7 @@ let synthetic_loop_label = "#loop"
    try's own label when it has one. This is the exact inverse of
    {!Recover_trycatch} and is used by Wax-to-Wasm conversion (type checking
    types the structured node directly). *)
-let lower_trycatch ~block_info ~join ~arm_labels ~typ ~block ~arms =
+let lower_trycatch ~arm_info ~block_info ~join ~arm_labels ~typ ~block ~arms =
   let mk desc : _ instr =
     { desc; info = block_info; hints = Wax_wasm.Hints.none; expected = Unset }
   in
@@ -599,7 +599,9 @@ let lower_trycatch ~block_info ~join ~arm_labels ~typ ~block ~arms =
     if typ.results = [||] then [ trytable; mk (Br (join, None)) ]
     else [ mk (Br (join, Some trytable)) ]
   in
-  let rec wrap inner labels arms =
+  (* [prev] is the arm whose body ends [inner], if any: the block holding it
+     carries that arm's location when asked. *)
+  let rec wrap ?prev inner labels arms =
     match (labels, arms) with
     | [], [] -> inner
     | l :: labels', arm :: arms' ->
@@ -612,7 +614,13 @@ let lower_trycatch ~block_info ~join ~arm_labels ~typ ~block ~arms =
                  block = no_loc inner;
                })
         in
-        wrap (blk :: arm.arm_body.desc) labels' arms'
+        let blk =
+          match (arm_info, prev) with
+          | Some f, Some (p : _ trycatch_arm) ->
+              { blk with info = f p.arm_body.info }
+          | _ -> blk
+        in
+        wrap ~prev:arm (blk :: arm.arm_body.desc) labels' arms'
     | _ -> assert false
   in
   mk
@@ -699,10 +707,17 @@ let lower_while ~block_info ~fresh_loop ~label ~cond ~step ~block =
    [labels] supplies [n+1] fresh block labels: one per arm (in order) then the
    [escape] label. This is the exact inverse of {!Recover_match}: a recovered
    match re-lowers to the original blocks. *)
-let lower_match ~block_info ~labels ~scrutinee ~arms
+let lower_match ~arm_info ~block_info ~labels ~scrutinee ~arms
     ~(default : (_ instr list, location) Ast.annotated) =
   let mk desc : _ instr =
     { desc; info = block_info; hints = Wax_wasm.Hints.none; expected = Unset }
+  in
+  (* The block a body [prev] ends: it carries [prev]'s location when asked. *)
+  let mk_after (prev : (_ instr list, location) Ast.annotated) desc : _ instr =
+    {
+      (mk desc) with
+      info = (match arm_info with Some f -> f prev.info | None -> block_info);
+    }
   in
   let void = { params = [||]; results = [||] } in
   let res = function
@@ -751,31 +766,32 @@ let lower_match ~block_info ~labels ~scrutinee ~arms
       in
       (* Wrap outward: each block holds the previous block (its result consumed
          for the previous arm) followed by that arm's body. *)
-      let rec wrap prev_block prev_pat prev_body labels arms =
+      let rec wrap prev_block prev_pat (prev_body : (_, location) Ast.annotated)
+          labels arms =
         match (labels, arms) with
         | [], [] ->
-            mk
+            mk_after prev_body
               (Block
                  {
                    label = Some escape;
                    typ = void;
-                   block = no_loc (consume prev_block prev_pat prev_body);
+                   block = no_loc (consume prev_block prev_pat prev_body.desc);
                  })
             :: default.desc
         | lbl :: labels', (pat, body) :: arms' ->
             let blk =
-              mk
+              mk_after prev_body
                 (Block
                    {
                      label = Some lbl;
                      typ = res pat;
-                     block = no_loc (consume prev_block prev_pat prev_body);
+                     block = no_loc (consume prev_block prev_pat prev_body.desc);
                    })
             in
-            wrap blk pat body.Annot.desc labels' arms'
+            wrap blk pat body labels' arms'
         | _ -> assert false
       in
-      wrap block_l0 p0 b0.Annot.desc rest_labels rest_arms
+      wrap block_l0 p0 b0 rest_labels rest_arms
 
 (* The structural field walk shared by {!map_modulefield} — which maps the info
    type at every instruction — and {!map_modulefield_instr}, which rewrites the

@@ -252,6 +252,47 @@ module Error = struct
          (if related = [] then "This value remains on the stack."
           else "These values remain on the stack."))
 
+  (* The stack errors at the end of an arm of a [match] or [try] that runs
+     on into the arm after it ([next]): see [arm_exit]. *)
+  let arm_exit_related next =
+    [
+      {
+        Wax_utils.Diagnostic.location = next;
+        message = text "This next arm runs after it.";
+      };
+    ]
+
+  let arm_exit_hint =
+    text
+      "End the arm with 'return' or a branch if it should not run on into the \
+       next arm."
+
+  let arm_exit_missing context ~location ~next ~expected =
+    if not (Wax_utils.Diagnostic.in_recovery context) then
+      report context ~location ~related:(arm_exit_related next)
+        ~hint:arm_exit_hint
+        (text
+           "This arm can finish, and then runs on into the next arm, which \
+            takes"
+        ++ (if expected = 1 then text "a value"
+            else Message.int expected ++ text "values")
+        ++ text "that this arm does not leave.")
+
+  let arm_exit_mismatch context ~location ~next ~provided ~expected =
+    report context ~location ~related:(arm_exit_related next)
+      ~hint:arm_exit_hint
+      ((text "This arm can finish with this value, of type" ++ typ provided)
+      ^^ text ", and then runs on into the next arm, which takes"
+         ++ typ expected
+      ^^ text ".")
+
+  let arm_exit_leftover context ~location ~next =
+    report context ~location ~related:(arm_exit_related next)
+      ~hint:arm_exit_hint
+      (text
+         "This arm can finish with this value, and then runs on into the next \
+          arm, which takes nothing.")
+
   let expected_func_type context ~location =
     report context ~location (text "Expected function type.")
 
@@ -2892,6 +2933,37 @@ let pop_many ctx count =
   in
   loop 0 []
 
+(* The arm of a [match] or [try] that ends at [loc], if any, as the location
+   of the arm it runs on into (see [arm_exits]). *)
+let arm_exit_key (loc : location) =
+  (loc.loc_start.pos_cnum, loc.loc_end.pos_cnum)
+
+let arm_exit ctx loc = Hashtbl.find_opt ctx.arm_exits (arm_exit_key loc)
+
+(* Record where [body], an arm that is not the last one, ends: its closing
+   brace and its last statement, either of which a stack error about the value
+   it leaves for the [next] arm is reported at, and its whole span, which the
+   block it ends carries in a [match] lowering. *)
+let register_arm_exit ctx (body : (_ Ast.instr list, location) annotated) ~next
+    =
+  Hashtbl.replace ctx.arm_exits (arm_exit_key body.info) next;
+  Hashtbl.replace ctx.arm_exits (arm_exit_key (loc_last_char body.info)) next;
+  match List.rev body.desc with
+  | last :: _ -> Hashtbl.replace ctx.arm_exits (arm_exit_key last.info) next
+  | [] -> ()
+
+(* Every arm of a [match] runs on into the next one, the last into the
+   default. *)
+let register_match_exits ctx arms (default : (_, location) annotated) =
+  let rec go = function
+    | (_, body) :: ((_, (next : (_, location) annotated)) :: _ as rest) ->
+        register_arm_exit ctx body ~next:next.info;
+        go rest
+    | [ (_, body) ] -> register_arm_exit ctx body ~next:default.info
+    | [] -> ()
+  in
+  go arms
+
 let pop ctx kind ~location current expected ty st =
   match st with
   | Unreachable | Poisoned -> (st, ())
@@ -2910,6 +2982,11 @@ let pop ctx kind ~location current expected ty st =
       | _ ->
           (if not (subtype ctx ty' ty) then
              match loc_opt with
+             | Some loc when kind = `Output && Option.is_some (arm_exit ctx loc)
+               ->
+                 Error.arm_exit_mismatch ctx.diagnostics ~location:loc
+                   ~next:(Option.get (arm_exit ctx loc))
+                   ~provided:ty' ~expected:ty
              | Some loc ->
                  Error.expression_type_mismatch ctx.diagnostics ~location:loc
                    ~provided:ty' ~expected:ty
@@ -2917,14 +2994,19 @@ let pop ctx kind ~location current expected ty st =
                  Error.type_mismatch ctx.diagnostics ~location ~current ty' ty);
           (r, ()))
   | Empty ->
-      Error.short_stack ctx.diagnostics kind
-        ~location:
-          (match kind with
-          | `Input -> loc_first_char location
-          | `Holes -> location
-          | `Output -> loc_last_char location)
-        ~actual:(expected - current - 1)
-        ~expected;
+      (match (kind, arm_exit ctx (loc_last_char location)) with
+      | `Output, Some next ->
+          Error.arm_exit_missing ctx.diagnostics
+            ~location:(loc_last_char location) ~next ~expected
+      | _ ->
+          Error.short_stack ctx.diagnostics kind
+            ~location:
+              (match kind with
+              | `Input -> loc_first_char location
+              | `Holes -> location
+              | `Output -> loc_last_char location)
+            ~actual:(expected - current - 1)
+            ~expected);
       (* As in [pop_any]: an underflow poisons the stack, so one missing value
          is reported once, not once per remaining pop. *)
       (Poisoned, ())
@@ -2990,6 +3072,9 @@ let with_empty_stack ctx ~kind:_ ~location f =
   | Cons _ -> (
       match scan false [] st with
       | true, _ -> () (* poison on the stack: an already-reported cascade *)
+      | false, [ location ] when Option.is_some (arm_exit ctx location) ->
+          Error.arm_exit_leftover ctx.diagnostics ~location
+            ~next:(Option.get (arm_exit ctx location))
       | false, location :: rest ->
           (* Point a caret right at each locatable leftover value rather than at
              the (potentially large) enclosing construct. *)
@@ -8645,9 +8730,10 @@ and type_block_construct ctx i =
           ~recovery:Ast.Null scrutinee
       in
       let labels = match_labels i.info arms in
+      register_match_exits ctx arms default;
       let lowered =
-        Ast_utils.lower_match ~block_info:i.info ~labels ~scrutinee ~arms
-          ~default
+        Ast_utils.lower_match ~arm_info:(Some Fun.id) ~block_info:i.info ~labels
+          ~scrutinee ~arms ~default
       in
       let typed = block ctx i.info None [||] [||] [||] lowered in
       let arms', default', scrut_opt =
@@ -11544,9 +11630,10 @@ and toplevel_instruction ctx i : stack -> stack * 'b =
           ~recovery:Ast.Null scrutinee
       in
       let labels = match_labels i.info arms in
+      register_match_exits ctx arms default;
       let lowered =
-        Ast_utils.lower_match ~block_info:i.info ~labels ~scrutinee ~arms
-          ~default
+        Ast_utils.lower_match ~arm_info:(Some Fun.id) ~block_info:i.info ~labels
+          ~scrutinee ~arms ~default
       in
       let* typed, _ = block_contents ctx [||] lowered in
       let arms', default', scrut_opt =
@@ -11673,6 +11760,14 @@ and type_trycatch_arms ctx label ~results arms =
     else payload
   in
   let entries = List.map entry arms in
+  (* Each arm but the last runs on into the next one. *)
+  let rec register = function
+    | arm :: (next :: _ as rest) ->
+        register_arm_exit ctx arm.arm_body ~next:next.arm_body.info;
+        register rest
+    | [ _ ] | [] -> ()
+  in
+  register arms;
   let internalized e = array_map_opt (internalize ctx) e in
   let rec go arms entries =
     match (arms, entries) with
@@ -12402,10 +12497,15 @@ and join_collected ctx ~location collected =
                     match join_value_types ctx acc ty with
                     | Some r -> (loc_acc, r)
                     | None ->
-                        Error.block_exit_type_mismatch ctx.diagnostics ~location
-                          ~loc1:(Option.value loc_acc ~default:location)
-                          ~loc2:(Option.value loc ~default:location)
-                          acc ty;
+                        (* At the end of an arm, only the arm's own value can
+                           fail to join, and it is reported where the arm
+                           leaves it (see [arm_exit]). *)
+                        if Option.is_none (arm_exit ctx location) then
+                          Error.block_exit_type_mismatch ctx.diagnostics
+                            ~location
+                            ~loc1:(Option.value loc_acc ~default:location)
+                            ~loc2:(Option.value loc ~default:location)
+                            acc ty;
                         (loc_acc, acc)))
               (loc0, first) rest))
 
@@ -14250,6 +14350,7 @@ let type_configuration ?(warn_unused = false) ?(build = true) ?forms
       local_decls = ref [];
       used_labels = ref IntSet.empty;
       loop_labels = ref IntSet.empty;
+      arm_exits = Hashtbl.create 16;
       deferred_lints = ref [];
       label_decls = [];
       assigned_locals = StringSet.empty;

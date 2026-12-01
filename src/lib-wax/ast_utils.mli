@@ -65,6 +65,7 @@ val lower_while :
     conversion. *)
 
 val lower_match :
+  arm_info:(Ast.location -> 'info) option ->
   block_info:'info ->
   labels:Ast.label list ->
   scrutinee:'info Ast.instr ->
@@ -80,9 +81,14 @@ val lower_match :
     void [escape] block past all the bodies. [labels] supplies [n+1] fresh block
     labels — one per arm in order, then the escape label. It is the inverse of
     {!Recover_match} and is used by both type checking and Wax-to-Wasm
-    conversion. *)
+    conversion.
+
+    [arm_info], when given, makes the block that ends after an arm's body carry
+    that arm's location (through [arm_info]) instead of [block_info], so the
+    typer reports a value that arm leaves or lacks at the arm. *)
 
 val lower_trycatch :
+  arm_info:(Ast.location -> 'info) option ->
   block_info:'info ->
   join:Ast.label ->
   arm_labels:Ast.label list ->
@@ -97,7 +103,11 @@ val lower_trycatch :
     the body's completion escaping with a [br] to [join] carrying the try's
     value. [arm_labels] supplies one fresh label per arm; [join] is the try's
     own label when it has one. It is the exact inverse of {!Recover_trycatch}
-    and is used by Wax-to-Wasm conversion. *)
+    and is used by Wax-to-Wasm conversion.
+
+    [arm_info], when given, makes the block that ends after an arm's body carry
+    that arm's location (through [arm_info]) instead of [block_info], so the
+    typer reports a value that arm leaves or lacks at the arm. *)
 
 val map_modulefield : ('a -> 'b) -> 'a Ast.modulefield -> 'b Ast.modulefield
 (** [map_modulefield f modulefield] applies the function [f] to the info field

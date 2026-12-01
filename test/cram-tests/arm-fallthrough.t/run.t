@@ -97,3 +97,59 @@ certain (a `loop`), and a `try` arm passing a payload on to the next one:
   > }
   > WAX
   $ wax check -W arm-fallthrough=warning quiet.wax
+
+When the next arm takes a value, an arm that finishes without leaving one, or
+leaving one of the wrong type, is an error. The error says that the arm runs
+on into the next one, and what that arm takes:
+
+  $ cat > errors.wax <<'WAX'
+  > type point = { x: i32 };
+  > type pair = { a: i32, b: i32 };
+  > tag a();
+  > tag b();
+  > tag n(i32);
+  > fn work() {}
+  > fn log(x: i32) {}
+  > fn m1(v: &?any) -> i32 {
+  >     match v {
+  >         null => { log(1); }
+  >         p: &point => { return p.x; }
+  >         _ => { return 0; }
+  >     }
+  > }
+  > fn m2(v: &?any) -> i32 {
+  >     match v {
+  >         p: &point => { 5; }
+  >         q: &pair => { return q.a; }
+  >         _ => { return 0; }
+  >     }
+  > }
+  > fn t1() -> i32 {
+  >     try i32 { work(); 0 } catch {
+  >         a => { 1; }
+  >         b => { 2; }
+  >     }
+  > }
+  > fn t2() -> i32 {
+  >     try i32 { work(); 0 } catch {
+  >         a => { log(1); }
+  >         n => { _ + 1; }
+  >     }
+  > }
+  > WAX
+  $ wax check errors.wax 2>&1 | grep -A2 '^Error'
+  Error:
+    This arm can finish, and then runs on into the next arm, which takes a value
+    that this arm does not leave.
+  --
+  Error:
+    This arm can finish with this value, of type 'number', and then runs on into
+    the next arm, which takes '&pair'.
+  --
+  Error:
+    This arm can finish with this value, and then runs on into the next arm,
+    which takes nothing.
+  --
+  Error:
+    This arm can finish, and then runs on into the next arm, which takes a value
+    that this arm does not leave.

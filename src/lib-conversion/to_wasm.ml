@@ -941,8 +941,8 @@ and instruction_desc ret ctx (i : _ Wax_lang.Ast.instr) :
       in
       let arm_labels = List.map Ast.no_loc arm_names in
       instruction ret ctx
-        (Wax_lang.Ast_utils.lower_trycatch ~block_info:([||], loc) ~join
-           ~arm_labels ~typ ~block ~arms)
+        (Wax_lang.Ast_utils.lower_trycatch ~arm_info:None
+           ~block_info:([||], loc) ~join ~arm_labels ~typ ~block ~arms)
   | Unreachable -> folded loc Unreachable []
   | Nop -> folded loc Nop []
   | Hole -> []
@@ -1999,8 +1999,8 @@ and instruction_desc ret ctx (i : _ Wax_lang.Ast.instr) :
           (fresh_match_labels ret ~avoid (List.length arms))
       in
       List.concat_map (instruction ret ctx)
-        (Wax_lang.Ast_utils.lower_match ~block_info ~labels ~scrutinee ~arms
-           ~default)
+        (Wax_lang.Ast_utils.lower_match ~arm_info:None ~block_info ~labels
+           ~scrutinee ~arms ~default)
   | Br_on_null (l, expr) ->
       folded loc (Br_on_null (label ret l)) (instruction ret ctx expr)
   | Br_on_non_null (l, expr) ->

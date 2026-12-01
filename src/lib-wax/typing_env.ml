@@ -437,7 +437,13 @@ type module_context = {
          later context can widen). Accumulated across the whole configuration and
          flushed at the end of [type_configuration], when every cell is final. *)
   loop_labels : IntSet.t ref;
-      (* The offsets of the labels of the [loop]s in the current function's
+  arm_exits : (int * int, location) Hashtbl.t;
+  (* Where an arm of a [match] or [try] that is not the last one ends,
+         keyed by span (its closing brace, and its last statement), with the
+         location of the arm it runs on into. A stack error at one of these
+         spans is about the value the arm leaves for that next arm, and is
+         reported as such (see [arm_exit]). *)
+  (* The offsets of the labels of the [loop]s in the current function's
          body, recorded by the source lint walk, so an unused one is reported
          as a loop that runs once rather than as an unused label. Reset per
          function. *)

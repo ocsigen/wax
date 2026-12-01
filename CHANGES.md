@@ -52,6 +52,11 @@ grammar keeps none, and both are versioned independently of the toolchain.
 
 ### Diagnostics
 
+- An arm of a `match` or `try` that finishes without the value the next arm
+  takes, or with a value of the wrong type, now says that it runs on into
+  that arm and what the arm takes, with a note pointing at it. It used to
+  report "Expecting 1 returned value(s) from the stack", for a `match` at its
+  closing brace, or "This value remains on the stack".
 - Using `/`, `<`, `<=`, `>` or `>=` on integers now comes with a hint naming
   the signed and unsigned forms (`<s` or `<u`, `/s=` or `/u=` for `/=`).
 - `x /scale`, which reads as `x /s cale`, now says to put a space after the
