@@ -38,6 +38,11 @@ grammar keeps none, and both are versioned independently of the toolchain.
 
 ### Diagnostics
 
+- Using `/`, `<`, `<=`, `>` or `>=` on integers now comes with a hint naming
+  the signed and unsigned forms (`<s` or `<u`, `/s=` or `/u=` for `/=`).
+- `x /scale`, which reads as `x /s cale`, now says to put a space after the
+  operator when `scale` is a name in scope. An operator whose operand already
+  failed to type no longer adds a second error.
 - A select or an `if` with an uncast 8- or 16-bit read as a branch, such as
   `c ? m.load8(p) : 1`, now reports the missing cast instead of saying the
   branches have no common supertype.

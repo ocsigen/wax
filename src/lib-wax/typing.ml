@@ -366,8 +366,24 @@ module Error = struct
         (text "An expression is expected here. This instruction returns"
         ++ Message.int n ++ text "values.")
 
-  let binop_type_mismatch context ~location ty1 ty2 =
+  (* [integer_forms] is set when the operator is a float-only one ([/], [<],
+     ...) applied to integers: [(base, tail, kind)] spells its integer forms
+     [base ^ "s" ^ tail] and [base ^ "u" ^ tail] ([/s=] for [/=]). *)
+  let binop_type_mismatch ?integer_forms context ~location ty1 ty2 =
     report context ~location
+      ?hint:
+        (Option.map
+           (fun (base, tail, kind) ->
+             (match kind with
+               | `Division ->
+                   text "Integer division is signed or unsigned: write"
+               | `Comparison ->
+                   text "Integers are compared as signed or unsigned: write")
+             ++ kw (base ^ "s" ^ tail)
+             ++ text "or"
+             ++ kw (base ^ "u" ^ tail)
+             ^^ text ".")
+           integer_forms)
       (text "This operator cannot be applied to operands of types"
        ++ typ ty1 ++ text "and" ++ typ ty2
       ^^ text ".")
@@ -691,7 +707,18 @@ module Error = struct
            ++ Message.enumerate ~conj:"or" (List.map Message.ident suggestions)
           ^^ text "?")
 
-  let unbound_name context ~location ?(suggestions = []) kind x =
+  (* The hint for a name glued to a signed or unsigned operator: in [x /scale]
+     the lexer reads [/s] followed by [cale]. [base] is the operator without
+     its suffix ([/], [<], ...), [whole] the name the user likely meant. *)
+  let glued_operator_hint ~base ~suffix ~whole =
+    (if base = "/" then text "To divide by" else text "To compare with")
+    ++ name whole
+    ^^ (text ", put a space after the operator:" ++ kw (base ^ " " ^ whole.desc))
+    ^^ text ". Without it,"
+       ++ kw (base ^ suffix)
+       ++ text "is read as one operator."
+
+  let unbound_name context ~location ?(suggestions = []) ?hint kind x =
     (* In error-recovery mode (type-checking a best-effort AST past syntax
        errors) a name is often unbound only because the construct that would
        bind it was dropped at a sync boundary — our recovery drops spans rather
@@ -701,7 +728,10 @@ module Error = struct
        in the intact regions still surface. The value still recovers as [Error]
        at the use site, so nothing downstream cascades either. *)
     if not (Wax_utils.Diagnostic.in_recovery context) then
-      report ?hint:(did_you_mean suggestions) context ~location
+      report
+        ?hint:
+          (match hint with Some _ -> hint | None -> did_you_mean suggestions)
+        context ~location
         (text "The" ++ text kind ++ name x ++ text "is not bound.")
 
   (* A bare name in a value-type position names a value-type alias. *)
@@ -3167,6 +3197,43 @@ let resolve_variable ctx (idx : Ast.ident) =
           | Some None -> Poisoned
           | None -> Unbound))
 
+(* Whether [name] is bound as a value, without recording a reference: a
+   diagnostic's probe must not mark a name used. *)
+let value_name_bound ctx name =
+  StringMap.mem name ctx.locals
+  || Hashtbl.mem ctx.globals.tbl name
+  || Hashtbl.mem ctx.functions.tbl name
+
+(* For [x /scale], which the lexer reads as [x /s cale]: when the unbound name
+   [idx] directly follows a suffixed [/], [<], [<=], [>] or [>=], and putting
+   the suffix letter back in front of it gives a bound name, the operator
+   without its suffix, the suffix, and that name. Read from the source text;
+   [None] when it is unavailable. *)
+let glued_operator ctx (idx : Ast.ident) =
+  match Wax_utils.Diagnostic.source ctx.diagnostics with
+  | None -> None
+  | Some src -> (
+      let at k =
+        if k >= 0 && k < String.length src then Some src.[k] else None
+      in
+      let s = idx.info.loc_start.pos_cnum in
+      match at (s - 1) with
+      | Some (('s' | 'u') as c) -> (
+          let base =
+            match (at (s - 2), at (s - 3)) with
+            | Some '/', _ -> Some "/"
+            | Some '=', Some (('<' | '>') as b) -> Some (String.make 1 b ^ "=")
+            | Some (('<' | '>') as b), prev when prev <> Some b ->
+                Some (String.make 1 b)
+            | _ -> None
+          in
+          let whole = String.make 1 c ^ idx.desc in
+          match base with
+          | Some base when value_name_bound ctx whole ->
+              Some (base, String.make 1 c, { idx with desc = whole })
+          | _ -> None)
+      | _ -> None)
+
 (* Whether [name] denotes a memory (resp. table) usable as a method/index
    receiver — [mem.load(..)], [tab[..]], [tab.size()]. A local of the same name
    shadows it: Wax resolves a bare name to a local first, and globals, functions,
@@ -3245,7 +3312,36 @@ let check_int_bin_op ctx ~location typ1 typ2 =
   | _ -> Error.binop_type_mismatch ctx.diagnostics ~location typ1 typ2);
   typ1
 
-let check_float_bin_op ctx ~location typ1 typ2 =
+(* The integer forms of a float-only operator ([/], [<], [<=], [>], [>=])
+   applied to integers, for [Error.binop_type_mismatch]'s hint: only when such
+   a form would type-check, both operands being integers of one width or
+   flexible literals. A compound [/=] spans two characters. *)
+let integer_operator_forms (op : (binop, location) annotated) ty1 ty2 =
+  let width c =
+    match Cell.get c with
+    | Valtype { internal = I32; _ } -> Some (Some `I32)
+    | Valtype { internal = I64; _ } | LargeInt -> Some (Some `I64)
+    | Int | Number -> Some None
+    | _ -> None
+  in
+  let same_width =
+    match (width ty1, width ty2) with
+    | Some (Some a), Some (Some b) -> a = b
+    | Some _, Some _ -> true
+    | _ -> false
+  in
+  if not same_width then None
+  else
+    let span = op.info.loc_end.pos_cnum - op.info.loc_start.pos_cnum in
+    match op.desc with
+    | Div None -> Some ("/", (if span = 2 then "=" else ""), `Division)
+    | Lt None -> Some ("<", "", `Comparison)
+    | Le None -> Some ("<=", "", `Comparison)
+    | Gt None -> Some (">", "", `Comparison)
+    | Ge None -> Some (">=", "", `Comparison)
+    | _ -> None
+
+let check_float_bin_op ?integer_forms ctx ~location typ1 typ2 =
   (match (Cell.get typ1, Cell.get typ2) with
   | Valtype { internal = F32; _ }, Valtype { internal = F32; _ }
   | Valtype { internal = F64; _ }, Valtype { internal = F64; _ }
@@ -3258,7 +3354,9 @@ let check_float_bin_op ctx ~location typ1 typ2 =
      a large-int literal is taken as a float here, so anything pairs to [Float]. *)
   | (Number | LargeInt), (Number | Float | LargeInt) ->
       Cell.merge typ1 typ2 Float
-  | _ -> Error.binop_type_mismatch ctx.diagnostics ~location typ1 typ2);
+  | _ ->
+      Error.binop_type_mismatch ?integer_forms ctx.diagnostics ~location typ1
+        typ2);
   typ1
 
 (* Check and unify the operands of a numeric binary operator that accepts either
@@ -6994,7 +7092,47 @@ and type_arith ctx i =
             | Lt None | Gt None | Le None | Ge None ->
                 Cell.merge ty1 ty2 (Valtype f32_valtype);
                 i32_cell)
-        | typ, (Unknown | Error) | (Unknown | Error), typ -> (
+        | typ, Error | Error, typ -> (
+            (* An operand that already failed to type was reported where it
+               failed; checking the operator against the other operand would
+               only add a consequence of that error. A flexible operand is
+               still settled as the checks below would settle it. *)
+            Cell.merge ty1 ty2 typ;
+            let settle ~float =
+              match typ with
+              | Number -> Cell.set ty1 (if float then Float else Int)
+              | LargeInt ->
+                  Cell.set ty1 (if float then Float else Valtype i64_valtype)
+              | _ -> ()
+            in
+            match op.desc with
+            | Eq | Ne ->
+                (match typ with
+                | Null ->
+                    Cell.set ty1
+                      (Valtype
+                         {
+                           typ = Ref { nullable = true; typ = Eq };
+                           internal = Ref { nullable = true; typ = Eq };
+                           anon_comptype = None;
+                           alias = None;
+                         })
+                | _ -> ());
+                i32_cell
+            | Lt (Some _) | Gt (Some _) | Le (Some _) | Ge (Some _) ->
+                settle ~float:false;
+                i32_cell
+            | Lt None | Gt None | Le None | Ge None ->
+                settle ~float:true;
+                i32_cell
+            | Div (Some _) | Rem _ | And | Or | Xor | Shl | Shr _ ->
+                settle ~float:false;
+                ty1
+            | Div None ->
+                settle ~float:true;
+                ty1
+            | Add | Sub | Mul -> ty1)
+        | typ, Unknown | Unknown, typ -> (
             Cell.merge ty1 ty2 typ;
             match op.desc with
             | Eq | Ne ->
@@ -7039,7 +7177,10 @@ and type_arith ctx i =
                 ty1
             | Div (Some _) | Rem _ | And | Or | Xor | Shl | Shr _ ->
                 check_int_bin_op ctx ~location:op.info ty1 ty2
-            | Div None -> check_float_bin_op ctx ~location:op.info ty1 ty2
+            | Div None ->
+                check_float_bin_op
+                  ?integer_forms:(integer_operator_forms op ty1 ty2)
+                  ctx ~location:op.info ty1 ty2
             | Lt (Some _) | Gt (Some _) | Le (Some _) | Ge (Some _) ->
                 (match typ with
                 | Valtype { internal = I32; _ }
@@ -7062,7 +7203,10 @@ and type_arith ctx i =
                 (* A float comparison takes a [LargeInt] operand as a float (it is
                    a numeric literal, so float-capable), like a [Number]. *)
                 | Number | LargeInt -> Cell.set ty1 Float
-                | _ -> mismatch ());
+                | _ ->
+                    Error.binop_type_mismatch
+                      ?integer_forms:(integer_operator_forms op ty1 ty2)
+                      ctx.diagnostics ~location:op.info ty1 ty2);
                 i32_cell)
         | _ -> (
             match op.desc with
@@ -7115,12 +7259,18 @@ and type_arith ctx i =
                 ty1
             | Div (Some _) | Rem _ | And | Or | Xor | Shl | Shr _ ->
                 check_int_bin_op ctx ~location:op.info ty1 ty2
-            | Div None -> check_float_bin_op ctx ~location:op.info ty1 ty2
+            | Div None ->
+                check_float_bin_op
+                  ?integer_forms:(integer_operator_forms op ty1 ty2)
+                  ctx ~location:op.info ty1 ty2
             | Lt (Some _) | Gt (Some _) | Le (Some _) | Ge (Some _) ->
                 ignore (check_int_bin_op ctx ~location:op.info ty1 ty2);
                 i32_cell
             | Lt None | Gt None | Le None | Ge None ->
-                ignore (check_float_bin_op ctx ~location:op.info ty1 ty2);
+                ignore
+                  (check_float_bin_op
+                     ?integer_forms:(integer_operator_forms op ty1 ty2)
+                     ctx ~location:op.info ty1 ty2);
                 i32_cell)
       in
       if ctx.warn_unused then begin
@@ -8102,6 +8252,11 @@ and type_variable_access ctx i =
         | Unbound ->
             Error.unbound_name ctx.diagnostics ~location:idx.info
               ~suggestions:(get_suggestions ctx idx.desc)
+              ?hint:
+                (Option.map
+                   (fun (base, suffix, whole) ->
+                     Error.glued_operator_hint ~base ~suffix ~whole)
+                   (glued_operator ctx idx))
               "variable" idx;
             Cell.make Error
       in

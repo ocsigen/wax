@@ -102,6 +102,7 @@ and an unsigned-agnostic `/` rejects an integer operand (it is float division):
   1 │ fn f(a: i32) -> i32 { a /= 3; a; }
     ·                         ^^
   2 │ 
+  Hint: Integer division is signed or unsigned: write '/s=' or '/u='.
   [128]
 
 Converting Wasm back to Wax recognises `x = x op e` and reconstructs the
