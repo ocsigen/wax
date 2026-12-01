@@ -119,7 +119,7 @@ the poisoned i64-to-reference cast):
   $ wax -i wat -f wax num.wat -o num.wax && cat num.wax
   fn f() {
       return;
-      (_ + _) as i64;
+      (_ + _ : i64);
       #[if(dbg)]
       {
           _ = _;

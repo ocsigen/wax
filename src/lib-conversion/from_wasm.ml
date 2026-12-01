@@ -1300,6 +1300,15 @@ let ascribe_to (ty : Ast.valtype) (e : _ Ast.instr) : _ Ast.instr =
     expected = cast_result (Ascribed ty);
   }
 
+(* The pin stating the type [ty] of a popped operand [x]: an ascription,
+   which lowers to no instruction, except on a hole or an untyped [select] of
+   holes, whose ascription would not type the value it stands for, so there it
+   stays the cast [(_ as ty)]. *)
+let width_pin (ty : Ast.valtype) (x : _ Ast.instr) =
+  match x.Ast.desc with
+  | Ast.Hole | Ast.Select _ -> cast_to (Valtype ty) x
+  | _ -> ascribe_to ty x
+
 (* The typed hole [(_ as ty)] the conversions give an absent operand — a pop from
    the polymorphic stack of dead code. Both nodes record [ty]: the opcode's
    signature states the operand type whether or not a value was there to take. *)
@@ -2034,7 +2043,7 @@ let int_un_op ~faithful i0 sz (op : Src.int_un_op) =
   let pin ty =
     let x = e ty in
     match (e', ty) with
-    | Some _, (Ast.I64 | F32 | F64) -> cast_to (Valtype ty) x
+    | Some _, (Ast.I64 | F32 | F64) -> width_pin ty x
     | _ -> x
   in
   (* Width-preserving method-form ops carry the receiver's flexibility; the rest
@@ -2094,7 +2103,7 @@ let int_un_op ~faithful i0 sz (op : Src.int_un_op) =
               picks the wrong result type, which does not even type-check. *)
            method_call
              (let e = e (floattype sz) in
-              if e' = None then e else cast_to (Valtype (floattype sz)) e)
+              if e' = None then e else width_pin (floattype sz) e)
              "to_bits"
        | ExtendS `_32 ->
            (* i64.extend32_s, rendered [((operand as i64) as i32) as i64_s] so
@@ -2595,8 +2604,8 @@ let float_un_op i0 sz (op : Src.float_un_op) =
      the source width is stated and the convert survives. *)
   let pin_src ty x =
     match (e', ty) with
-    | Some _, (Ast.I64 | F32 | F64) -> cast_to (Valtype ty) x
-    | Some e, Ast.I32 when reparse_adaptive e -> cast_to (Valtype ty) x
+    | Some _, (Ast.I64 | F32 | F64) -> width_pin ty x
+    | Some e, Ast.I32 when reparse_adaptive e -> width_pin ty x
     | _ -> x
   in
   (* [neg]/[abs]/…/[sqrt] have result width = operand width, so they carry the
@@ -2634,7 +2643,7 @@ let float_un_op i0 sz (op : Src.float_un_op) =
               divide, so no pin on the result can reach the receiver. *)
            method_call
              (let e = e (inttype sz) in
-              if e' = None then e else cast_to (Valtype (inttype sz)) e)
+              if e' = None then e else width_pin (inttype sz) e)
              "from_bits")
 
 let blocktype ctx (typ : Src.blocktype option) =
@@ -3873,7 +3882,7 @@ and instruction_desc ctx (i : _ Src.instr) : unit Stack.t =
          (the cast ascribes its type). *)
       Stack.push_num (Some width)
         (if ctx.strict_constants then
-           with_loc (Cast (contextual lit, Valtype ty))
+           with_loc (Cast (contextual lit, Ascribed ty))
          else lit)
   | RefI31 ->
       (* Source is i32; a dead-code hole is pinned [(_ as i32)] so [ref.i31]
@@ -4511,7 +4520,7 @@ and instruction_desc ctx (i : _ Src.instr) : unit Stack.t =
           let pin2_hole = is_hole o2 && not pin1_hole in
           let pin1_flex = (not pin1_hole) && not pin2_hole in
           let pinned = typed_hole t in
-          let cast e = cast_to (Valtype t) e in
+          let cast e = width_pin t e in
           let e1 =
             match o1 with
             | Some (e, _) -> if pin1_flex then cast e else e

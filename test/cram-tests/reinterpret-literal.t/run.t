@@ -17,7 +17,7 @@ default the abstract operand.
   }
   #[export]
   fn f32nan() -> i32 {
-      (nan:0x400000 as f32).to_bits();
+      (nan:0x400000 : f32).to_bits();
   }
   #[export]
   fn i32fb() -> f32 {
@@ -25,7 +25,7 @@ default the abstract operand.
   }
   #[export]
   fn i64fb() -> f64 {
-      (5 as i64).from_bits();
+      (5 : i64).from_bits();
   }
 
 Recompiling the decompiled Wax reproduces a valid module (the dropped casts are

@@ -62,7 +62,7 @@ on the result grounds it:
   memory m: i32 [1, 1] shared;
   fn f() {
       return;
-      _ = m.atomic_rmw_sub8(_, _) as i64 as i32;
+      _ = (m.atomic_rmw_sub8(_, _) : i64) as i32;
   }
 
 The pin reaches through a width-preserving method too, and the round trip keeps
@@ -82,7 +82,7 @@ the i64 opcode rather than the i32 one it drifted to:
   memory m: i32 [1, 1] shared;
   fn f() {
       return;
-      _ = m.atomic_rmw_sub8(_, _).ctz() as i64 as i32;
+      _ = (m.atomic_rmw_sub8(_, _).ctz() : i64) as i32;
   }
 
   $ wax -i wat -f wax c.wat -o c.wax && wax c.wax -f wat | grep -oE 'i(32|64)\.atomic\.rmw8\.sub_u|i64\.ctz'

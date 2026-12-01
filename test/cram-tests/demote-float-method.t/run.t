@@ -24,13 +24,13 @@ rounded straight to f32.)
   > WAT
   $ wax -i wat -f wax m.wat
   fn demote_sqrt() -> f32 {
-      (0x1p+1).sqrt() as f64 as f32;
+      ((0x1p+1).sqrt() : f64) as f32;
   }
   fn demote_trunc() -> f32 {
-      (0x1.5p+1).trunc() as f64 as f32;
+      ((0x1.5p+1).trunc() : f64) as f32;
   }
   fn demote_lit() -> f32 {
-      0x1.5p+1 as f64 as f32;
+      (0x1.5p+1 : f64) as f32;
   }
   fn block_strand() -> f32 {
       do {

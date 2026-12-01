@@ -24,7 +24,7 @@ where an unconditional branch drops the rest of the stack), so the width survive
   $ wax -i wat -f wax m.wat
   #[export]
   fn f() -> i64 {
-      (1 /u (2147483648 + 2147483648)) as i64;
+      (1 /u (2147483648 + 2147483648) : i64);
       return 9;
   }
 
@@ -58,7 +58,7 @@ value from its discarded tag. Without the pin an `i64.shr_u` narrowed to
   #[export]
   fn f(c: i32) {
       'l: do {
-          (4096 >>u 40) as i64;
+          (4096 >>u 40 : i64);
           br_if 'l c;
           _ = _;
       }

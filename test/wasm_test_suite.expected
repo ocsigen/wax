@@ -1,37 +1,32 @@
 ==== core/conversions.wast ====
 Wax type-checking should have failed (type mismatch):
   fn f() -> i64 {
-      0 as f32 as i64_s;
+      (0 : f32) as i64_s;
   }
 from wasm: (func (result i64) (i64.extend_i32_s (f32.const 0)))
 Wax type-checking should have failed (type mismatch):
   fn f() -> i64 {
-      0 as f32 as i64_u;
+      (0 : f32) as i64_u;
   }
 from wasm: (func (result i64) (i64.extend_i32_u (f32.const 0)))
 Wax type-checking should have failed (type mismatch):
   fn f() -> f32 {
-      0 as i64 as f32_s;
+      (0 : i64) as f32_s;
   }
 from wasm: (func (result f32) (f32.convert_i32_s (i64.const 0)))
 Wax type-checking should have failed (type mismatch):
   fn f() -> f32 {
-      0 as i64 as f32_u;
+      (0 : i64) as f32_u;
   }
 from wasm: (func (result f32) (f32.convert_i32_u (i64.const 0)))
 Wax type-checking should have failed (type mismatch):
-  fn f() -> f32 {
-      (0 as i64 as i32).from_bits();
-  }
-from wasm: (func (result f32) (f32.reinterpret_i32 (i64.const 0)))
-Wax type-checking should have failed (type mismatch):
   fn f() -> f64 {
-      0 as i64 as f64_s;
+      (0 : i64) as f64_s;
   }
 from wasm: (func (result f64) (f64.convert_i32_s (i64.const 0)))
 Wax type-checking should have failed (type mismatch):
   fn f() -> f64 {
-      0 as i64 as f64_u;
+      (0 : i64) as f64_u;
   }
 from wasm: (func (result f64) (f64.convert_i32_u (i64.const 0)))
 ==== core/gc/br_on_cast.wast ====
@@ -95,7 +90,7 @@ from wasm:
 ==== core/i32.wast ====
 Wax type-checking should have failed (type mismatch):
   fn f() -> i32 {
-      !(0 as i64);
+      !(0 : i64);
   }
 from wasm: (func (result i32) (i32.eqz (i64.const 0)))
 ==== core/ref_func.wast ====
@@ -116,7 +111,7 @@ from wasm:
 Wax type-checking should have failed (type mismatch):
   type t = fn();
   fn f(r: &t) {
-      _ = 1 as i32?r:r;
+      _ = (1 : i32)?r:r;
   }
 from wasm:
   (type $t (func))
@@ -125,7 +120,7 @@ from wasm:
   )
 Wax type-checking should have failed (type mismatch):
   fn f(r: &?func) {
-      _ = 1 as i32?r:r;
+      _ = (1 : i32)?r:r;
   }
 from wasm:
   (func $type-funcref-implicit (param $r funcref)
@@ -133,7 +128,7 @@ from wasm:
   )
 Wax type-checking should have failed (type mismatch):
   fn f(r: &?extern) {
-      _ = 1 as i32?r:r;
+      _ = (1 : i32)?r:r;
   }
 from wasm:
   (func $type-externref-implicit (param $r externref)
@@ -145,7 +140,7 @@ Wax type-checking should have failed (type mismatch):
       'l: do i32 {
           do {
               unreachable;
-              br_if 'l (0 as i32, 0 as i32);
+              br_if 'l ((0 : i32), (0 : i32));
           }
       }
   }
@@ -170,7 +165,7 @@ Wax type-checking should have failed (type mismatch):
   fn f() -> i32 {
       'l: do i32 {
           do {
-              br 'l 0 as i32;
+              br 'l (0 : i32);
           }
       }
   }
@@ -183,7 +178,7 @@ Wax type-checking should have failed (type mismatch):
       'l: do i32 {
           do {
               do {
-                  br 'l 0 as i32;
+                  br 'l (0 : i32);
               }
           }
       }
@@ -196,7 +191,7 @@ Wax type-checking should have failed (type mismatch):
   fn f() -> i32 {
       do {
           do {
-              return 0 as i32;
+              return (0 : i32);
           }
       }
   }
@@ -228,7 +223,7 @@ from wasm:
 Wax type-checking should have failed (type mismatch):
   fn f() -> i32 {
       'l: loop {
-          0 as i32;
+          (0 : i32);
           br 'l;
       }
   }

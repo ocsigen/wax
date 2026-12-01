@@ -7582,10 +7582,14 @@ and type_arith ctx i =
 and type_cast ctx i =
   (* Type casts ([e as t]) and type tests ([e is t]). *)
   match i.desc with
-  | Cast (i', Ascribed (Ref { typ = ht; _ } as t))
+  | Cast (i', Ascribed t)
     when (ctx.simplify || ctx.faithful)
          && (match i'.desc with Hole | Select _ -> false | _ -> true)
-         && not (is_cont_heaptype ctx ht) -> (
+         &&
+         match t with
+         | Ref { typ = ht; _ } -> not (is_cont_heaptype ctx ht)
+         | I32 | I64 | F32 | F64 -> true
+         | _ -> false -> (
       (* When converting from Wasm, an ascription of a value (not a hole or an
          untyped [select], whose ascription types it, nor a continuation,
          handled below) is a type pin [From_wasm] inserted: it is kept or
@@ -15395,7 +15399,14 @@ let rec reconcile_widths mode diagnostics ~under_cast ~ascribed (i : _ instr) :
          [Contextual], not [Unset]: this pass guarantees its width itself, so
          the recording-gap census must not report it. *)
       {
-        desc = Cast (i, Valtype required);
+        desc =
+          (* An ascription, as [From_wasm]'s width pins are, except on a hole or
+             an untyped [select], which only a cast types. *)
+          Cast
+            ( i,
+              match i.desc with
+              | Hole | Select _ -> Valtype required
+              | _ -> Ascribed required );
         info = ([| valtype_cell required_v |], snd i.info);
         hints = Wax_wasm.Hints.none;
         expected = Contextual;

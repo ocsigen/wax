@@ -107,7 +107,7 @@ finding.
   }
   fn const_sel() {
       unreachable;
-      0?_:0x0p+0 as f32;
+      0?_:(0x0p+0 : f32);
       unreachable;
   }
   fn blockparam_backing() -> i32 {

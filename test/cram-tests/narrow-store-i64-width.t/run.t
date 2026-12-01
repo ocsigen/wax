@@ -13,7 +13,7 @@ changes.
   $ wax -i wat -f wax st.wat
   memory m: i32 [1];
   fn f() {
-      m.store8(0, (4096 >>u 40) as i64);
+      m.store8(0, (4096 >>u 40 : i64));
   }
 
 The i64 shift survives the round trip -- an i32 shift would mask the count 40 to
