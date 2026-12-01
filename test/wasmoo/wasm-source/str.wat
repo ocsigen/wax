@@ -49,13 +49,13 @@
    (type $pos
       (sub final $stack
          (struct
-            (field $pos_previous (ref null $stack))
+            (field $next (ref null $stack))
             (field $pc i32)
             (field $pos i32))))
    (type $undo
       (sub final $stack
          (struct
-            (field $undo_previous (ref null $stack))
+            (field $next (ref null $stack))
             (field $tbl (ref $int_array))
             (field $idx i32)
             (field $val i32))))
@@ -455,12 +455,12 @@
                      (local.set $pc (struct.get $pos $pc (local.get $p)))
                      (local.set $pos (struct.get $pos $pos (local.get $p)))
                      (local.set $stack
-                        (struct.get $pos $pos_previous (local.get $p)))
+                        (struct.get $pos $next (local.get $p)))
                      (br $continue))))
             (array.set $int_array (struct.get $undo $tbl (local.get $u))
                 (struct.get $undo $idx (local.get $u))
                 (struct.get $undo $val (local.get $u)))
-            (local.set $stack (struct.get $undo $undo_previous (local.get $u)))
+            (local.set $stack (struct.get $undo $next (local.get $u)))
             (br $loop))))
        ;; ACCEPT
        (array.set $int_array

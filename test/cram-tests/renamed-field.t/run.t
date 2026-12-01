@@ -37,3 +37,18 @@ Converting back reads the same fields, each through the receiver's own type.
     (i32.add (struct.get $s3 $f_2 (local.get $x))
       (struct.get $s3 $f (local.get $x)))
   )
+
+The renaming is reported as a naming notice, hidden by default:
+
+  $ wax -f wax -W naming-conflict=warning renamed.wat 2>&1 >/dev/null | grep -A1 'naming-conflict'
+  Warning [naming-conflict]:
+    This field is named 'f' by a supertype; renaming it from 'a', as a field
+  --
+  Warning [naming-conflict]:
+    The name 'f' is already in use; renaming this occurrence to 'f_2'.
+  --
+  Warning [naming-conflict]:
+    This field is named 'f' by a supertype; renaming it from 'b', as a field
+  --
+  Warning [naming-conflict]:
+    This field is named 'f_2' by a supertype; renaming it from 'c', as a field

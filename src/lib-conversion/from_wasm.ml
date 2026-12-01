@@ -95,7 +95,8 @@ module Sequence = struct
   (* [forced] is the Wax name to give the entity whatever its own [id]: a
      struct subtype's field takes its supertype's name for the slot (see the
      [Struct] case of the type registration). The [id] still maps to it, so the
-     source's own references resolve. *)
+     source's own references resolve; a differing one is reported, as a
+     naming notice. *)
   let register' ?hint ?claimed ?forced seq export_tbl
       (kind : Src.exportable option) (id : Src.name option) exports =
     let idx = Uint32.of_int seq.last_index in
@@ -143,7 +144,22 @@ module Sequence = struct
     let name =
       match (reused, pre_claimed, forced) with
       | Some name, _, _ | _, Some name, _ -> name
-      | None, None, Some forced -> fst (Namespace.add' seq.namespace forced)
+      | None, None, Some forced ->
+          let name, _ = Namespace.add' seq.namespace forced in
+          (match (id, seq.diagnostics) with
+          | Some nm, Some diagnostics when nm.Ast.desc <> name ->
+              Wax_utils.Diagnostic.report diagnostics ~location:nm.Ast.info
+                ~severity:Warning ~warning:Wax_utils.Warning.Naming_conflict
+                ~message:
+                  (Wax_utils.Message.text
+                     (Printf.sprintf
+                        "This field is named '%s' by a supertype; renaming it \
+                         from '%s', as a field keeps one name in all the \
+                         subtypes of a type."
+                        name nm.Ast.desc))
+                ()
+          | _ -> ());
+          name
       | None, None, None ->
           (* [src] is the source identifier the name was taken from (with its
              location), or [None] for a synthesized default; only a renamed
