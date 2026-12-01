@@ -713,8 +713,9 @@ let atomic_op (family : Atomics.family) stack_args : Ast.atomicop =
   | Atomics.Wait t -> Ast.AtomicWait t
   | Atomics.Load `W32 -> Ast.AtomicLoad (`I32, None)
   | Atomics.Load `W64 -> Ast.AtomicLoad (`I64, None)
-  | Atomics.Load `W8 -> Ast.AtomicLoad (`I32, Some `I8)
-  | Atomics.Load `W16 -> Ast.AtomicLoad (`I32, Some `I16)
+  (* A narrow atomic load is lowered with its cast: the typer rejects one
+     without. *)
+  | Atomics.Load (`W8 | `W16) -> assert false
   | Atomics.Store w ->
       let t, pw = narrow w (value_type ()) in
       Ast.AtomicStore (t, pw)
@@ -1075,8 +1076,9 @@ and instruction_desc ret ctx (i : _ Wax_lang.Ast.instr) :
             let addr_code = instruction ret ctx (List.nth args 0) in
             let desc =
               match meth.desc with
-              | "load8" -> Text.LoadS (memidx, memarg, `I32, `I8, Unsigned)
-              | "load16" -> Text.LoadS (memidx, memarg, `I32, `I16, Unsigned)
+              (* A narrow load is lowered with its cast (see [Cast] below):
+                 the typer rejects one without. *)
+              | "load8" | "load16" -> assert false
               | "load32" -> Text.Load (memidx, memarg, NumI32)
               | "load64" -> Text.Load (memidx, memarg, NumI64)
               | "loadf32" -> Text.Load (memidx, memarg, NumF32)
