@@ -153,14 +153,14 @@ operator with `x` as its *left* operand) and reconstructs the compound form
 
 | Wasm | Wax |
 |------|-----|
-| `block` | `do { ... }` or `{ ... }` |
+| `block` | `do { ... }` |
 | `loop` | `loop { ... }` |
 | `loop` + leading back-`br` idiom | `while cond { ... }` |
 | `loop { if c { block 'l {...}; step; br } }` | `'l: while c : (step) { ... }` (continue-expression) |
 | `loop` + trailing back-`br_if` idiom | `loop { ... br_if 'l cond; }` (kept as a plain loop) |
 | `if ... else ...` | `if cond { ... } else { ... }` |
 | `br $l` | `br 'l` |
-| `br_if $l` | `br_if 'l cond` |
+| `br_if $l` | `br_if 'l cond`, or `br_if 'l (val, cond)` with a value |
 | `br_table $l* $ld` | `br_table ['l1, 'l2, else 'ld] val` |
 | `br_on_null $l` | `br_on_null 'l val` |
 | `br_on_non_null $l` | `br_on_non_null 'l val` |
@@ -455,7 +455,7 @@ Relaxed-SIMD operations follow the same scheme:
 | `f32x4.relaxed_madd` | `a.relaxed_madd_f32x4(b, c)` |
 | `i8x16.relaxed_swizzle` | `a.relaxed_swizzle_i8x16(b)` |
 
-No intrinsic can clash with a module entity name: the free-function intrinsics are written as `v128::`/`i64::` qualified paths and every other is a method on a receiver, so a function may freely be named e.g. `v128_bitselect` without any renaming.
+No intrinsic can clash with a module entity name: the free-function intrinsics are written as qualified paths (`v128::`, `i64::`, `atomic::fence()`) and every other is a method on a receiver, so a function may freely be named e.g. `v128_bitselect` without any renaming.
 
 Nor with a struct field name. A method call is read as an intrinsic only when the receiver's type admits it, so a struct with a function-pointer field named after one of them keeps its indirect call, whatever the argument count:
 

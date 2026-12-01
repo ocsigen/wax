@@ -197,6 +197,13 @@ grammar keeps none, and both are versioned independently of the toolchain.
 - The guide claimed `dispatch` arms must be listed in reverse index order. Any
   order works: it is the fall-through order, and the bracket alone decides
   which arm an index reaches. The examples now list their arms in index order.
+- The guide now shows how a branch passes values (`br 'l v`,
+  `br_if 'l (v, cond)`), lists every construct a label can name, including a
+  `while` and a function body, and says that a call through a function
+  reference or a table evaluates its arguments first. It no longer says that
+  a `match` arm must leave the `match`, or that a labelled `try` cannot be
+  used as an expression; both were wrong. Smaller fixes to the cheatsheet and
+  the conditional compilation section.
 
 ## 0.3.0
 

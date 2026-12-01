@@ -30,7 +30,7 @@ bottom types `none nofunc noextern noexn nocont`.
 
 ```wax
 let x: i32 = 0;           // local (type or initializer may be omitted)
-let (q, r) = divmod(a);   // bind several results
+let (q, r) = divmod(a, b); // bind several results
 const PI: f64 = 3.14;     // immutable global
 let counter: i32 = 0;     // mutable global
 x = 1;                    // assign
@@ -108,7 +108,7 @@ tag oops(i32);                           // exception tag
 import "env" { fn log(x: i32); }         // import block
 #[export = "name"] fn f() { }            // export
 #[start] fn init() { }                   // start function
-#[if(cond)] ... #[else] ...              // conditional compilation
+#[if(cond)] { ... } #[else] { ... }      // conditional compilation
 ```
 
 ## Memory access

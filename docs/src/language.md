@@ -430,14 +430,17 @@ x.rotr(y)      // Rotate right
 
 ### Qualified Intrinsics
 
-Most built-in operations are written as methods on a receiver (`x.clz()`,
-`a.add_i32x4(b)` above). The few that have no natural receiver are written
+Most built-in operations are written as methods on a receiver (`x.clz()`, or
+`a.add_i32x4(b)` for [SIMD](#simd-v128)). The few that have no natural receiver are written
 instead as a **qualified path**, `type::member(args)`, a built-in free
 function namespaced by the WebAssembly type it belongs to. These names are
 built in, not user functions, and because the `::` form is distinct from an
 ordinary name it can never clash with your own functions, globals, or locals.
 
-Two families use this syntax today.
+Two families of these are listed below, `v128::` and `i64::`. A few other
+operations use the same form and are described with their feature:
+[`atomic::fence()`](#atomics), and the continuation constructors `T::new` and
+`T::bind` ([stack switching](#stack-switching)).
 
 **`v128::`: SIMD free functions.** The vector constants (one argument per
 lane) and `bitselect`, which have no receiver:
@@ -504,7 +507,8 @@ The parenthesized form `(e : t)` *asserts* a type instead of converting to it:
 It compiles to nothing. Use it to pin a literal's width or to widen a
 reference without the runtime machinery of a cast; where `as` would insert an
 instruction (or a runtime `ref.cast`), an ascription that does not hold is a
-compile-time error instead.
+compile-time error instead. (A continuation type is the exception: there `as`
+also compiles to nothing; see [stack switching](#stack-switching).)
 
 ```wax
 let x = (1 : i64);        // pin the literal's width
@@ -751,10 +755,12 @@ leading-`while` form. Write it directly as a `loop` with a back-`br_if`:
 
 ### Labels and Branches
 
-Labels start with `'` and prefix a block, loop, `if`, or `try`. A branch targets
-a label; **where** it lands depends on the labelled construct: branching to a
-block, `if`, or `try` jumps *past* it (an exit), while branching to a `loop`
-jumps to its *start* (an iteration, see [Loops](#loops)).
+Labels start with `'` and prefix a block, `loop`, `while`, `if` or `try`, or a
+function's body (`fn f() -> i32 'body: { … }`). A branch targets a label;
+**where** it lands depends on the labelled construct: branching to a block,
+`if`, `try` or function body jumps *past* it (an exit), while branching to a
+`loop` or `while` jumps back to its *start* (an iteration, see
+[Loops](#loops)).
 
 ```wax
 'done: do {
@@ -775,7 +781,11 @@ br_table ['a, 'b, else 'default] i;   // branch to the i-th label, else 'default
 
 The labels in a `br_table` are separated by commas, and the mandatory final
 `else` gives the fallback for an out-of-range index. A branch also carries any values its target
-expects: a `do i32` target receives an `i32`, and so on.
+expects: a `do i32` target receives an `i32`, and so on. The value follows the
+label, `br 'l v;`, and several values go in parentheses, `br 'l (a, b);`. For
+`br_if`, the values and the condition go in one parenthesized list, the
+condition last: `br_if 'l (v, cond);`. When it does not branch, `br_if` leaves
+the values in place.
 
 Four more branch instructions test a reference and branch on the result, passing
 the refined reference to the target. They appear mainly in Wax decompiled from
@@ -953,8 +963,12 @@ reference type; it is evaluated once.
 block. The scrutinee is threaded through a `br_on_cast` (or `br_on_null` for a
 `null` arm) chain in the innermost block; each test, on success, branches *out*
 to its arm's block carrying the narrowed value, and the arm body follows that
-block. As with `dispatch`, an arm's body must leave the `match` (here each
-`return`s); to continue past it, branch to an enclosing label. When no test
+block. As with `dispatch`, an arm that completes runs on into the code of the
+arm after it, so each arm here ends with `return`; to continue after the
+`match` instead, branch to an enclosing label. The compiler reports an arm
+that certainly finishes: with an error when the next arm binds a value, which
+the arm does not provide, and otherwise with the
+[`arm-fallthrough`](cli.md#warnings) warning. When no test
 matches, the chain falls through to a `br` past all the arm bodies, and the
 default follows the escape block as trailing code, so reaching it falls through
 to whatever comes after, including the rest of the enclosing block:
@@ -1112,6 +1126,10 @@ cast is checked when it runs:
 ```wax
 (func_ref as &?callback)(arg)
 ```
+
+The arguments are evaluated before the function reference, because WebAssembly
+takes the reference last: in `pick()(arg())`, `arg()` runs first. Likewise, a
+call through a table evaluates the arguments before the table index.
 
 ## Imports and Exports
 
@@ -1739,6 +1757,9 @@ tag overflow(i32);          // carries an i32
 tag pair(i32, f64);         // carries several values
 ```
 
+A payload value may be named, as a function parameter is:
+`tag overflow(amount: i32);`. The name is kept in WAT.
+
 A tag may also declare a **result type**, written like a function signature.
 This is used by [stack switching](#stack-switching): resuming a suspended
 continuation hands this value back to the `suspend` expression.
@@ -1779,8 +1800,8 @@ order:
 
 An early arm that produces the result escapes explicitly through a label on
 the try: the label is the join, so branching to it exits the try carrying the
-value, block-like. (In expression position no label can prefix the try, so
-such an arm must diverge, or the code restructures.)
+value, block-like. This works in expression position too, as in
+`let r = 't: try i32 { … } catch { … };`.
 
 ```wax
 fn lookup(k: i32) -> i32 {
@@ -1873,7 +1894,8 @@ target is a *compile-time ascription*, not a cast: it is accepted exactly when
 it is a provable no-op — the operand's type is already a subtype of the target
 (`(c as &k0).resume(x)` resumes through the supertype signature, selecting the
 `resume $k0` immediate), a `null` literal with a nullable target, or dead code
-the ascription pins — and it compiles to no instruction. A `&cont` can never
+the ascription pins — and it compiles to no instruction. The ascription form
+`(c : &k0)` is accepted in the same cases and means the same. A `&cont` can never
 be *narrowed*: an abstract reference cannot be resumed, and no cast can fix it,
 so give the value its precise type where it is introduced (a parameter, local
 or block-result annotation). `is` and `br_on_cast` reject continuation targets
@@ -2123,11 +2145,11 @@ fn size() -> i32 {
 }
 ```
 
-The conditions are **not evaluated** by the compiler; they are preserved for a downstream preprocessor. The `#[if]` and `#[else]` branches are **mutually exclusive** (they never coexist), so, for instance, the same name may be defined in both. A [type alias](#type-aliases) defined in both branches lets the code outside them use a type that differs between configurations.
+Unless [`-D`](cli.md) gives their variables values (see below), the compiler does **not evaluate** the conditions: it keeps them in its output, for a later tool to resolve. The `#[if]` and `#[else]` branches are **mutually exclusive** (they never coexist), so, for instance, the same name may be defined in both. A [type alias](#type-aliases) defined in both branches lets the code outside them use a type that differs between configurations.
 
 Variables can be given values on the command line with [`-D`/`--define`](cli.md), which specializes the conditionals: a condition that becomes fully determined causes its conditional to be removed (the surviving branch is spliced in), and one that still mentions unset variables is kept with its condition simplified. For example, `wax -D debug=true` turns `#[if(all(debug, target = "wasi"))]` into `#[if(target = "wasi")]`, and `wax -D debug=false` removes that conditional altogether.
 
-When type checking is enabled (`--validate`), every reachable combination of conditions is checked independently. Because branches are mutually exclusive, a name defined in both the `#[if]` and `#[else]` branch is accepted. An error that occurs only under some conditions is reported together with the assumption that makes it reachable:
+Whenever the code is type-checked (by `wax check`, or before it is converted to another format), every reachable combination of conditions is checked independently. Because branches are mutually exclusive, a name defined in both the `#[if]` and `#[else]` branch is accepted. An error that occurs only under some conditions is reported together with the assumption that makes it reachable:
 
 ```
 Error: This instruction has type float but is expected to have type i32.
