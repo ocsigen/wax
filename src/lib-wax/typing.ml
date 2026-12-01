@@ -5734,15 +5734,30 @@ and instruction_typed ctx i : _ hole_st -> _ hole_st * (_ array * _) instr =
       let*! ty =
         let ty1 = expression_type ctx i2' in
         let ty2 = expression_type ctx i3' in
-        (* A select's two branch values join exactly as the values reaching a
-           block's exit do; reuse [join_value_types] and, on no common type,
-           report it against the select. *)
-        match join_value_types ctx ty1 ty2 with
-        | Some _ as r -> r
-        | None ->
-            Error.select_type_mismatch ctx.diagnostics ~location:i.info
-              ~loc1:i2.info ~loc2:i3.info ty1 ty2;
-            None
+        (* A narrow read as a branch is missing its cast, which is what to
+           report rather than the failed join it causes. *)
+        let narrow (b : _ instr) ty =
+          match Cell.get ty with
+          | Int8 | Int16 ->
+              Error.narrow_read_needs_signedness ctx.diagnostics
+                ~location:(snd b.info)
+                ~atomic:(Option.is_some (atomic_narrow_load_width ctx b));
+              true
+          | _ -> false
+        in
+        let narrow2 = narrow i2' ty1 in
+        let narrow3 = narrow i3' ty2 in
+        if narrow2 || narrow3 then None
+        else
+          (* A select's two branch values join exactly as the values reaching
+             a block's exit do; reuse [join_value_types] and, on no common
+             type, report it against the select. *)
+          match join_value_types ctx ty1 ty2 with
+          | Some _ as r -> r
+          | None ->
+              Error.select_type_mismatch ctx.diagnostics ~location:i.info
+                ~loc1:i2.info ~loc2:i3.info ty1 ty2;
+              None
       in
       let* sel = return_expression i (Select (i1', i2', i3')) ty in
       return (ascribe_conditional_select ctx sel ty)
@@ -12181,14 +12196,21 @@ and join_collected ctx ~location collected =
         (snd
            (List.fold_left
               (fun (loc_acc, acc) (loc, ty) ->
-                match join_value_types ctx acc ty with
-                | Some r -> (loc_acc, r)
-                | None ->
-                    Error.block_exit_type_mismatch ctx.diagnostics ~location
-                      ~loc1:(Option.value loc_acc ~default:location)
-                      ~loc2:(Option.value loc ~default:location)
-                      acc ty;
-                    (loc_acc, acc))
+                match (Cell.get acc, Cell.get ty) with
+                (* A narrow read keeps the join: [finalize_inferred] reports
+                   it as the block's value, the failed join being only a
+                   consequence of its missing cast. *)
+                | (Int8 | Int16), _ -> (loc_acc, acc)
+                | _, (Int8 | Int16) -> (loc, ty)
+                | _ -> (
+                    match join_value_types ctx acc ty with
+                    | Some r -> (loc_acc, r)
+                    | None ->
+                        Error.block_exit_type_mismatch ctx.diagnostics ~location
+                          ~loc1:(Option.value loc_acc ~default:location)
+                          ~loc2:(Option.value loc ~default:location)
+                          acc ty;
+                        (loc_acc, acc)))
               (loc0, first) rest))
 
 (* Whether to infer a block's result in expression (synthesis) position: only

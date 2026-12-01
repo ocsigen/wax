@@ -222,3 +222,37 @@ The casts on the reads themselves compile:
   > }
   > WAX
   $ wax check ok-stack.wax
+
+A narrow read as a branch of a select, or of an `if` whose result type is
+inferred, is reported as missing its cast rather than as branches with no
+common type:
+
+  $ cat > branches.wax <<'WAX'
+  > memory m: i32 [1, 1] shared;
+  > fn f(p: i32, c: i32) {
+  >     _ = c ? m.atomic_load8(p) : 1;
+  >     _ = if c { m.load8(p) } else { 1 };
+  > }
+  > WAX
+  $ wax check -W eager-select=hidden branches.wax
+  Error: An 8- or 16-bit read must say whether it is signed.
+   ──➤  branches.wax:3:13
+  1 │ memory m: i32 [1, 1] shared;
+  2 │ fn f(p: i32, c: i32) {
+  3 │     _ = c ? m.atomic_load8(p) : 1;
+    ·             ^^^^^^^^^^^^^^^^^
+  4 │     _ = if c { m.load8(p) } else { 1 };
+  5 │ }
+  Hint: An atomic load only zero-extends: write 'as i32_u'.
+  Error:
+    This block's value is an 8- or 16-bit read, which must say whether it is
+    signed.
+   ──➤  branches.wax:4:9
+  2 │ fn f(p: i32, c: i32) {
+  3 │     _ = c ? m.atomic_load8(p) : 1;
+  4 │     _ = if c { m.load8(p) } else { 1 };
+    ·         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  5 │ }
+  6 │ 
+  Hint: Cast the read inside the block, for instance with 'as i32_u'.
+  [128]
