@@ -141,7 +141,7 @@ transparent and `!_` is left bare to reconnect:
   data d = "a";
   fn f(x: i32) {
       unreachable;
-      null as &?func;
+      (null : &?func);
       1;
       d.drop();
       x = _;
@@ -177,7 +177,7 @@ hole below reconnects to that extern:
   data d = "a";
   fn f() {
       unreachable;
-      null as &?none as &?extern;
+      (null : &?none) as &?extern;
       {s| .. };
       1;
       d.drop();
@@ -219,7 +219,7 @@ transparent too, and only the hole INSIDE it is bottom-sprung and pinned:
   $ wax -i wat -f wax --faithful blocked.wat
   fn f() {
       unreachable;
-      null as &?none as &?extern;
+      (null : &?none) as &?extern;
       do {
           unreachable;
           _ = !(_ as &?any);

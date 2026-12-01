@@ -71,11 +71,11 @@ never had.
       _!;
       #[if(dbg)]
       {
-          null as &?extern;
+          (null : &?extern);
       }
       #[else]
       {
-          null as &?extern;
+          (null : &?extern);
       }
       do (&?extern) {
           _ = _;

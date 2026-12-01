@@ -18,7 +18,7 @@ Parsing should have failed (x):
 ==== gc/br-on-non-null.wast ====
 Wax type-checking should have failed (expected anyref, found funcref):
   fn f() {
-      match (null as &?func) {
+      match (null : &?func) {
           null => {
               unreachable;
           }

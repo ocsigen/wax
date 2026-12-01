@@ -26,9 +26,9 @@ annotation, which is the spelling it already had when no cast wrapped it:
   #[export]
   fn f() {
       do &?any {
-          null as &?t;
+          (null : &?t);
       }
-      _ = null as &?eq;
+      _ = (null : &?eq);
       _ = _;
   }
   $ wax -i wat -f wax b.wat -o b.wax && wax -i wax -f wasm b.wax -o /dev/null --validate
@@ -50,7 +50,7 @@ value: the function's result type supplies it again on a re-parse.
   #[export]
   fn f() -> &?any {
       do {
-          null as &?t;
+          (null : &?t);
       }
   }
   $ wax -i wat -f wax t.wat -o t.wax && wax -i wax -f wasm t.wax -o /dev/null --validate
@@ -96,27 +96,27 @@ shape, so each keeps its own:
   #[export]
   fn i(c: i32) {
       if c => &?any {
-          null as &?t;
+          (null : &?t);
       } else {
-          null as &?t;
+          (null : &?t);
       }
-      _ = null as &?eq;
+      _ = (null : &?eq);
       _ = _;
   }
   #[export]
   fn l() {
       loop &?any {
-          null as &?t;
+          (null : &?t);
       }
-      _ = null as &?eq;
+      _ = (null : &?eq);
       _ = _;
   }
   #[export]
   fn t() 'l: {
       try &?any {
-          null as &?t;
+          (null : &?t);
       } catch [ _ -> 'l]
-      _ = null as &?eq;
+      _ = (null : &?eq);
       _ = _;
   }
   $ wax -i wax -f wasm o.wax -o /dev/null --validate

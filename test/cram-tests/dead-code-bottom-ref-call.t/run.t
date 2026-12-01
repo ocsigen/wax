@@ -29,7 +29,7 @@ reference to a concrete type of a non-`any` hierarchy is now load-bearing and ke
       _ =
           'blk: do {
               become h();
-              return ((br_on_cast 'blk &?nofunc _) as &?ft)();
+              return (br_on_cast 'blk &?nofunc _ : &?ft)();
           };
       0;
   }

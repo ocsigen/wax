@@ -19,6 +19,6 @@ Regression: found by the smith fuzzer.
   let g: &?extern = null;
   #[export]
   fn f() {
-      g = null as &?a as &?extern;
+      g = (null : &?a) as &?extern;
   }
   $ wax -i wat -f wax t.wat -o t.wax && wax -i wax -f wasm t.wax -o /dev/null --validate

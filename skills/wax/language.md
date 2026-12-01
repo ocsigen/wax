@@ -1237,6 +1237,7 @@ WebAssembly.
 
 ```wax
 null            // Null reference (requires type context)
+(null : &?t)    // Null reference of type &?t, where the context does not give it
 ```
 
 ### Null Check

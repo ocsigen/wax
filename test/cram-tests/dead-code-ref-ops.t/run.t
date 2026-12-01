@@ -95,11 +95,11 @@ finding.
   }
   fn extern_of_null() {
       unreachable;
-      _ = null as &?any as &?extern;
+      _ = (null : &?any) as &?extern;
   }
   fn any_of_null() {
       unreachable;
-      _ = null as &?extern as &?any;
+      _ = (null : &?extern) as &?any;
   }
   fn isnull_sel() -> i32 {
       unreachable;

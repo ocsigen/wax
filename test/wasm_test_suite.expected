@@ -1,12 +1,3 @@
-==== core/call_ref.wast ====
-Wax type-checking should have failed (type mismatch):
-  type t = fn();
-  fn f(r: &?func) {
-      (r as &?t)();
-  }
-from wasm:
-  (type $t (func))
-  (func $f (param $r funcref) (call_ref $t (local.get $r)))
 ==== core/conversions.wast ====
 Wax type-checking should have failed (type mismatch):
   fn f() -> i64 {
@@ -121,15 +112,6 @@ Wax type-checking should have failed (undeclared function reference):
 from wasm:
   (start $f)
   (func $f (drop (ref.func $f)))
-==== core/return_call_ref.wast ====
-Wax type-checking should have failed (type mismatch):
-  type t = fn();
-  fn f(r: &?func) {
-      become (r as &?t)();
-  }
-from wasm:
-  (type $t (func))
-  (func $f (param $r funcref) (return_call_ref $t (local.get $r)))
 ==== core/select.wast ====
 Wax type-checking should have failed (type mismatch):
   type t = fn();

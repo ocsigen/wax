@@ -7572,6 +7572,23 @@ and type_arith ctx i =
 and type_cast ctx i =
   (* Type casts ([e as t]) and type tests ([e is t]). *)
   match i.desc with
+  | Cast (i', Ascribed (Ref { typ = ht; _ } as t))
+    when (ctx.simplify || ctx.faithful)
+         && (match i'.desc with Hole | Select _ -> false | _ -> true)
+         && not (is_cont_heaptype ctx ht) -> (
+      (* When converting from Wasm, an ascription of a value (not a hole or an
+         untyped [select], whose ascription types it, nor a continuation,
+         handled below) is a type pin [From_wasm] inserted: it is kept or
+         dropped exactly as the equivalent cast would be, and a kept one stays
+         an ascription, which lowers to no instruction. *)
+      let pin : Ast.casttype = Valtype t in
+      let* r = type_cast ctx { i with desc = Cast (i', pin) } in
+      (* Only the pin itself is spelled back as an ascription: when it is
+         dropped, [r] is its operand, which may be a cast of the source. *)
+      match r.desc with
+      | Cast (i'', typ) when typ == pin ->
+          return { r with desc = Cast (i'', Ascribed t) }
+      | _ -> return r)
   | Cast (i', (Ascribed t as typ)) ->
       (* The parenthesized ascription [(e : t)]: a static assertion, not an
          operation — the operand must already be a subtype of [t] (subsumption
@@ -7691,7 +7708,8 @@ and type_cast ctx i =
         match inner_cast_type with
         | Some inner_t when match i'.desc with Cast _ -> false | _ -> true -> (
             match (inner_t, typ) with
-            | ( Valtype (Ref { typ = inner_ht; _ }),
+            | ( ( Valtype (Ref { typ = inner_ht; _ })
+                | Ascribed (Ref { typ = inner_ht; _ }) ),
                 Valtype (Ref { typ = outer_ht; _ }) )
               when reparse_adaptive i' && cross inner_ht outer_ht ->
                 (* The operand re-parses type-adaptively (a null, a dead-code hole,
@@ -10711,7 +10729,7 @@ and check_instruction_typed ctx expected (i : location instr) =
           ctx.simplify
           &&
           match (typ, Cell.get expected) with
-          | Ast.Valtype vt, Valtype b -> (
+          | (Ast.Valtype vt | Ast.Ascribed vt), Valtype b -> (
               match internalize_valtype ctx vt with
               | Some a -> valtype_equal ctx a b
               | None -> false)

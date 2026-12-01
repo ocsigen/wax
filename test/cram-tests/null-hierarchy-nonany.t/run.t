@@ -11,7 +11,7 @@ valid fallback). Here ref.null exn + ref.as_non_null must keep its &?exn so the
   $ wax -i wat -f wax t.wat
   #[export]
   fn f() -> &exn {
-      (null as &?exn)!;
+      (null : &?exn)!;
   }
   $ wax -i wat -f wax t.wat -o t.wax && wax -i wax -f wasm t.wax -o /dev/null --validate
 

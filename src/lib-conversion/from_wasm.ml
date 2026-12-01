@@ -2350,8 +2350,9 @@ let backing_adaptive_null (b : _ Ast.instr) =
   match b.Ast.desc with
   | Ast.Null -> true
   | Ast.Cast
-      ({ desc = Ast.Null; _ }, Ast.Valtype (Ast.Ref { typ = Any; nullable = _ }))
-    ->
+      ( { desc = Ast.Null; _ },
+        ( Ast.Valtype (Ast.Ref { typ = Any; nullable = _ })
+        | Ast.Ascribed (Ast.Ref { typ = Any; nullable = _ }) ) ) ->
       true
   | _ -> false
 
@@ -2842,8 +2843,12 @@ let pin_descriptor ctx ~exact x d =
         | None_ | NoFunc | NoExtern | NoExn | NoCont -> true
         | _ -> false
       in
+      let ascribed =
+        match pin with Ast.Valtype t -> Ast.Ascribed t | _ -> pin
+      in
       match d.Ast.desc with
-      | Ast.Hole | Ast.Null -> cast_to pin d
+      | Ast.Hole -> cast_to pin d
+      | Ast.Null -> cast_to ascribed d
       (* Both bottom spellings: a null literal's own [Valtype] cast (the
          [RefNull] emission, [null as &?none]) and the claim-free [Ascribed]
          hole pin. *)
@@ -2853,7 +2858,11 @@ let pin_descriptor ctx ~exact x d =
             | Ast.Ascribed (Ast.Ref { typ; _ }) ) )
         when is_bottom typ ->
           (* Rebuilt on [d] to keep the outer node's span; its expectation is the
-             new cast's target, not the replaced cast's operand. *)
+             new cast's target, not the replaced cast's operand. A null stays
+             ascribed, as [RefNull] writes it. *)
+          let pin =
+            match inner.Ast.desc with Ast.Null -> ascribed | _ -> pin
+          in
           {
             d with
             Ast.desc = Ast.Cast (inner, pin);
@@ -3011,10 +3020,12 @@ let pin_callee ctx t (f : _ Ast.instr) =
      the source had two opcodes (the backing-scan [Rnn.VmultiRC] cells). Inside,
      the pin sits on the hole and is absorbed, exactly as [convert_src] places a
      convert's source pin. *)
+  (* A callee with a type of its own is ascribed, as a receiver is (see
+     [pin_receiver]). *)
   | _ -> (
       match pin_hierarchy (Ast.Valtype target) f with
       | Some f' -> return f'
-      | None -> return (pin f))
+      | None -> return (ascribe_to target f))
 
 (* Whether the residual's own printed form names exactly the type [type_name] —
    the one capture a [(_ as &?type_name)] receiver pin provably absorbs as
@@ -3090,10 +3101,13 @@ let pin_receiver ctx type_name ~siblings (recv : _ Ast.instr) =
   (* As [pin_callee]: a forwarding receiver carries the reference inside it, so
      the pin goes there — [(_! as &?s).f] re-lowers with a [ref.cast] the source
      never had. *)
+  (* A receiver with a type of its own is ascribed rather than cast: the pin
+     only names the type, and the typer drops it when the receiver already
+     resolves the access ([Typing]'s pin arm). *)
   | _ -> (
       match pin_hierarchy (Ast.Valtype target) recv with
       | Some recv' -> return recv'
-      | None -> return (pin recv))
+      | None -> return (ascribe_to target recv))
 
 (* Pin the reference HIERARCHY of an operand that leaves it open: a hole is
    polymorphic, and [!e] ([ref.as_non_null]) only forwards its operand's type. The
@@ -3376,10 +3390,10 @@ and instruction_desc ctx (i : _ Src.instr) : unit Stack.t =
      [ref.cast] the source never had). A concrete operand takes the plain
      wrapper. *)
   let cast_ref recv typ =
-    let pin = Ast.Valtype (Ast.Ref { nullable = true; typ }) in
-    match pin_hierarchy pin recv with
+    let t = Ast.Ref { nullable = true; typ } in
+    match pin_hierarchy (Ast.Valtype t) recv with
     | Some recv' -> recv'
-    | None -> { recv with Ast.desc = Ast.Cast (recv, pin) }
+    | None -> ascribe_to t recv
   in
   (* Ascribe the continuation operand — the last of [args] — with the
      instruction's type immediate, [(c : &?ct)], so a resume/switch/bind
@@ -4366,17 +4380,10 @@ and instruction_desc ctx (i : _ Src.instr) : unit Stack.t =
         (expect I32 (with_loc (BinOp (op_loc i.info Ast.Eq, e1, e2))))
   | RefFunc f -> Stack.push 1 (with_loc (Get (idx ctx `Func f)))
   | RefNull typ ->
-      (* [null as &?t] lowers to [ref.null t], with no cast. A continuation has
-         no runtime type, so its typed null is written as an ascription. *)
-      let ht = heaptype ctx typ in
-      let t = Ast.Ref { nullable = true; typ = ht } in
-      Stack.push 1
-        (with_loc
-           (Cast
-              ( with_loc Null,
-                match heaptype_hierarchy ctx ht with
-                | Some `Cont -> Ascribed t
-                | _ -> Valtype t )))
+      (* A typed null is written as an ascription, [(null : &?t)]: it names the
+         type without a cast, and lowers to [ref.null t]. *)
+      let t = Ast.Ref { nullable = true; typ = heaptype ctx typ } in
+      Stack.push 1 (with_loc (Cast (with_loc Null, Ascribed t)))
   | RefIsNull ->
       (* [ref.is_null] lowers to the Wax [!e] surface, which it shares with
          [i32.eqz]; with no ref backing it a bare hole re-parses as [i32.eqz] (a

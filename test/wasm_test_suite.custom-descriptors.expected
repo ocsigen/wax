@@ -1,12 +1,3 @@
-==== core/call_ref.wast ====
-Wax type-checking should have failed (type mismatch):
-  type t = fn();
-  fn f(r: &?func) {
-      (r as &?t)();
-  }
-from wasm:
-  (type $t (func))
-  (func $f (param $r funcref) (call_ref $t (local.get $r)))
 ==== core/conversions.wast ====
 Wax type-checking should have failed (type mismatch):
   fn f() -> i64 {
@@ -63,7 +54,7 @@ Wax type-checking should have failed (type mismatch):
       type b = describes a { };
   }
   fn f(x: &?any) -> &?any 'l: {
-      br_on_cast 'l descriptor(null as &?b) x;
+      br_on_cast 'l descriptor((null : &?b)) x;
   }
 from wasm:
   (rec (type $a (descriptor $b) (struct)) (type $b (describes $a) (struct)))
@@ -182,7 +173,7 @@ Wax type-checking should have failed (type mismatch):
       type b = describes a { };
   }
   fn f(x: &?any) -> &?any 'l: {
-      br_on_cast_fail 'l descriptor(null as &?b) x;
+      br_on_cast_fail 'l descriptor((null : &?b)) x;
   }
 from wasm:
   (rec (type $a (descriptor $b) (struct)) (type $b (describes $a) (struct)))
@@ -318,7 +309,7 @@ Wax type-checking should have failed (type mismatch):
       type b = describes a { };
   }
   fn f(x: &?any) -> &?any {
-      x as descriptor(null as &?b);
+      x as descriptor((null : &?b));
   }
 from wasm:
   (rec (type $a (descriptor $b) (struct)) (type $b (describes $a) (struct)))
@@ -517,15 +508,6 @@ Wax type-checking should have failed (undeclared function reference):
 from wasm:
   (start $f)
   (func $f (drop (ref.func $f)))
-==== core/return_call_ref.wast ====
-Wax type-checking should have failed (type mismatch):
-  type t = fn();
-  fn f(r: &?func) {
-      become (r as &?t)();
-  }
-from wasm:
-  (type $t (func))
-  (func $f (param $r funcref) (return_call_ref $t (local.get $r)))
 ==== core/select.wast ====
 Wax type-checking should have failed (type mismatch):
   type t = fn();

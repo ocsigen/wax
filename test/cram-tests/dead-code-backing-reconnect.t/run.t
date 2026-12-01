@@ -24,7 +24,7 @@ lowers over the reconnected value, one opcode, exactly the source:
   $ wax -i wat -f wax --faithful cvt.wat
   fn f() {
       unreachable;
-      null as &?none as &?extern;
+      (null : &?none) as &?extern;
       atomic::fence();
       _ = _ as &?any;
   }

@@ -318,7 +318,7 @@ delivering the narrowed value out to its arm; such a ladder decompiles back to
 
 | Wasm | Wax |
 |------|-----|
-| `ref.null` | `null` |
+| `ref.null` | `null`, or `(null : &?t)` where the context does not give the type |
 | `ref.func $f` | `f` |
 | `ref.is_null` | `!val` |
 | `ref.as_non_null` | `val!` |

@@ -21,6 +21,13 @@ grammar keeps none, and both are versioned independently of the toolchain.
   so `(c as &k0).resume()` is now an error whose hint gives the ascription
   `(c : &k0)`, which means the same. Converting from WebAssembly writes the
   ascription, including a continuation's typed null, `(null : &?k)`.
+- Converting from WebAssembly writes a typed null, and the type it gives a
+  function reference, struct or array to name a call's or a field access's
+  type, as an ascription, `(null : &?t)` or `(r : &?ft)(x)`, instead of a cast
+  with `as`. Such a type annotation lowers to no instruction, so a kept one no
+  longer compiles to a `ref.cast` the module never had, and an `as` in
+  converted code is always a cast of the module's own. The annotations are
+  kept or dropped as before.
 - A block, `if`, `loop` or `try` whose result type is left unwritten and that
   never completes, its value going to an enclosing label instead, now takes
   the type of the block it ends, wherever that block is: for instance
