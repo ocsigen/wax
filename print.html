@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-b4ed0ff3.js";
+            window.path_to_searchindex_js = "searchindex-c0ba9545.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-15e75985.js"></script>
@@ -1646,11 +1646,31 @@ x <span class="hljs-keyword">as</span> <span class="hljs-type">i64_s</span>     
 x <span class="hljs-keyword">as</span> <span class="hljs-type">i64_u</span>      <span class="hljs-comment">// Zero-extend i32 to i64</span>
 x <span class="hljs-keyword">as</span> <span class="hljs-type">f32</span>        <span class="hljs-comment">// Demote f64 to f32</span>
 x <span class="hljs-keyword">as</span> <span class="hljs-type">f64</span>        <span class="hljs-comment">// Promote f32 to f64</span>
-x <span class="hljs-keyword">as</span> <span class="hljs-type">i32_s</span>      <span class="hljs-comment">// Truncate float to signed int</span>
-x <span class="hljs-keyword">as</span> <span class="hljs-type">f32_s</span>      <span class="hljs-comment">// Convert signed int to float</span>
+x <span class="hljs-keyword">as</span> <span class="hljs-type">f64_s</span>      <span class="hljs-comment">// Convert a signed integer to float</span>
+x <span class="hljs-keyword">as</span> <span class="hljs-type">f64_u</span>      <span class="hljs-comment">// Convert an unsigned integer to float</span>
+x <span class="hljs-keyword">as</span> <span class="hljs-type">i32_s</span>      <span class="hljs-comment">// Truncate float to signed int, saturating</span>
+x <span class="hljs-keyword">as</span> <span class="hljs-type">i32_u</span>      <span class="hljs-comment">// Truncate float to unsigned int, saturating</span>
+x <span class="hljs-keyword">as</span> i32_s_strict  <span class="hljs-comment">// Truncate float to signed int, trapping</span>
 x.<span class="hljs-title">to_bits</span>()     <span class="hljs-comment">// Reinterpret float as int</span>
 x.<span class="hljs-title">from_bits</span>()   <span class="hljs-comment">// Reinterpret int as float</span></span></pre>
 
+<p>Converting between integers and floats, or from <code>i32</code> to <code>i64</code>, needs a
+signedness: a <code>_s</code> (signed) or <code>_u</code> (unsigned) suffix on the target type. It
+says whether the value is taken as signed or unsigned, and that holds for both
+the source and the result. For an <code>i32</code> <code>x</code> holding <code>-1</code>:</p>
+<ul>
+<li><code>x as f64_s</code> is <code>-1.0</code>, and <code>x as f64_u</code> is <code>4294967295.0</code>;</li>
+<li><code>x as i64_s</code> is <code>-1</code>, and <code>x as i64_u</code> is <code>4294967295</code>.</li>
+</ul>
+<p>Without the suffix, <code>x as f64</code> on an <code>i32</code> is an error. An integer literal is
+the exception: <code>5 as f64</code> is the constant <code>5.0</code>.</p>
+<p>Converting a float to an integer rounds toward zero, then saturates: NaN
+becomes 0, and a value out of range becomes the smallest or largest value of
+the target type. Add <code>_strict</code>, as in <code>as i32_s_strict</code>, to trap instead, like
+WebAssembly’s <code>trunc</code> instructions. For an unsigned target, any value of <code>-1</code>
+or below is out of range: if <code>f</code> is <code>-3.7</code>, <code>f as i32_u</code> is 0 and
+<code>f as i32_u_strict</code> traps. A value between <code>-1</code> and 0, such as <code>-0.5</code>, rounds
+to 0 and is in range, so both forms give 0.</p>
 <h3 id="type-ascription"><a class="header" href="#type-ascription">Type Ascription</a></h3>
 <p>The parenthesized form <code>(e : t)</code> <em>asserts</em> a type instead of converting to it:
 <code>e</code>’s type must already be a subtype of <code>t</code>, and the expression has type <code>t</code>.
@@ -2893,6 +2913,7 @@ _ = e;                    <span class="hljs-comment">// evaluate and discard</sp
 
 <h2 id="type-operations"><a class="header" href="#type-operations">Type operations</a></h2>
 <pre class="wax-highlight"><span class="hljs wax-code">e <span class="hljs-keyword">as</span> t          <span class="hljs-comment">// cast or convert (as i32_s / as i32_u for signedness)</span>
+f <span class="hljs-keyword">as</span> i32_s_strict  <span class="hljs-comment">// float to int, trapping instead of saturating</span>
 e <span class="hljs-keyword">is</span> &amp;<span class="hljs-type">t</span>         <span class="hljs-comment">// type test, yields i32</span>
 !ref            <span class="hljs-comment">// true if null</span>
 ref!            <span class="hljs-comment">// assert non-null (traps if null)</span>
@@ -4033,8 +4054,12 @@ bound with a multi-value <code>let</code>).</p>
 <tr><td><code>i32.wrap_i64</code></td><td><code>val as i32</code></td></tr>
 <tr><td><code>i64.extend_i32_s</code></td><td><code>val as i64_s</code></td></tr>
 <tr><td><code>i64.extend_i32_u</code></td><td><code>val as i64_u</code></td></tr>
-<tr><td><code>i32.trunc_f32_s</code></td><td><code>val as i32_s</code></td></tr>
+<tr><td><code>i32.trunc_sat_f32_s</code></td><td><code>val as i32_s</code></td></tr>
+<tr><td><code>i32.trunc_sat_f32_u</code></td><td><code>val as i32_u</code></td></tr>
+<tr><td><code>i32.trunc_f32_s</code></td><td><code>val as i32_s_strict</code></td></tr>
+<tr><td><code>i32.trunc_f32_u</code></td><td><code>val as i32_u_strict</code></td></tr>
 <tr><td><code>f32.convert_i32_s</code></td><td><code>val as f32_s</code></td></tr>
+<tr><td><code>f32.convert_i32_u</code></td><td><code>val as f32_u</code></td></tr>
 <tr><td><code>f32.demote_f64</code></td><td><code>val as f32</code></td></tr>
 <tr><td><code>f64.promote_f32</code></td><td><code>val as f64</code></td></tr>
 <tr><td><code>i32.reinterpret_f32</code></td><td><code>val.to_bits()</code></td></tr>
