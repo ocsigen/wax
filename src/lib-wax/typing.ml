@@ -907,6 +907,27 @@ module Error = struct
       ++ text " can only inherit fields from a struct supertype;"
       ++ name x ++ text "is not a struct.")
 
+  (* A subtype's field at a position its supertype already has, named
+     differently ([inherited] is the supertype's name for it). *)
+  let renamed_field context ~location ~inherited ~supertype =
+    report context ~location
+      ~related:
+        [
+          {
+            Wax_utils.Diagnostic.location = inherited.Wax_utils.Ast.info;
+            message = text "The supertype names it here.";
+          };
+        ]
+      ~hint:
+        ((text "Name it" ++ name inherited)
+        ^^ text ", or write" ++ kw ".."
+           ++ text "to inherit the supertype's fields.")
+      (text "This field is the field"
+       ++ name inherited ++ text "of" ++ name supertype
+      ^^ text
+           ", so it must keep that name: a field has one name in all the \
+            subtypes of a type.")
+
   let duplicated_parameter context ~location ~prev_loc x =
     report context ~location
       ~related:
@@ -1947,6 +1968,24 @@ let rectype d (ctx : type_context) ty =
    it. Returns a fresh array; the parsed module AST keeps its sentinel (for
    [format] / decompilation round-trip), while the internal type and [ctx.types]
    get the expanded fields. *)
+(* The definition of [sup], the supertype of the [i]th member of a rec group
+   whose earlier members are in [expanded]: an in-group member is a [Rec], so
+   its already-expanded form is used; a self/forward reference ([j >= i]) is
+   reported as unbound by [subtype], so it gives [None], as does an unbound
+   name. An outside definition is taken as written, aliases included, as the
+   inherited fields are written as the parent writes them. *)
+let supertype_definition (ctx : type_context) expanded i (sup : Ast.ident) =
+  match Tbl.find_opt ctx.types sup with
+  | Some (idx, parent) -> (
+      match idx with
+      | Wax_wasm.Types.Rec j ->
+          if j < i then Some (member_type expanded.(j)) else None
+      | Def _ ->
+          Some
+            (Option.value ~default:parent
+               (Hashtbl.find_opt ctx.written sup.desc)))
+  | None -> None
+
 let expand_splices d (ctx : type_context) ty =
   let expanded = Array.copy ty in
   Array.iteri
@@ -1962,30 +2001,12 @@ let expand_splices d (ctx : type_context) ty =
                 Error.splice_without_supertype d ~location:fields.(0).info;
                 None
             | Some sup -> (
-                match Tbl.find_opt ctx.types sup with
-                | Some (idx, parent) -> (
-                    (* An in-group member is a [Rec]; use its already-expanded
-                       form. A self/forward reference ([j >= i]) is reported as
-                       unbound by [subtype], so skip. *)
-                    let parent =
-                      match idx with
-                      | Wax_wasm.Types.Rec j ->
-                          if j < i then Some (member_type expanded.(j))
-                          else None
-                      (* As written, aliases included: the inherited fields
-                         are written here as the parent writes them. *)
-                      | Def _ ->
-                          Some
-                            (Option.value ~default:parent
-                               (Hashtbl.find_opt ctx.written sup.desc))
-                    in
-                    match parent with
-                    | Some { typ = Struct pf; _ } -> Some pf
-                    | Some _ ->
-                        Error.splice_non_struct d ~location:sup.info sup;
-                        None
-                    | None -> None)
-                | None -> None (* unbound supertype: reported by [subtype] *))
+                match supertype_definition ctx expanded i sup with
+                | Some { typ = Struct pf; _ } -> Some pf
+                | Some _ ->
+                    Error.splice_non_struct d ~location:sup.info sup;
+                    None
+                | None -> None)
           in
           let fields' =
             match parent_fields with
@@ -1997,6 +2018,31 @@ let expand_splices d (ctx : type_context) ty =
       | _ -> ())
     ty;
   expanded
+
+(* A subtype's fields at the positions of its supertype's keep the names the
+   supertype gives them: a field has one name across a type hierarchy, so an
+   access [v.x] means the same field whatever the static type of [v]. Checked
+   on the expanded group, where a [..] splice has inherited the names. *)
+let check_inherited_field_names d (ctx : type_context) expanded =
+  Array.iteri
+    (fun i elt ->
+      let sub = member_type elt in
+      match (sub.typ, sub.supertype) with
+      | Struct fields, Some sup -> (
+          match supertype_definition ctx expanded i sup with
+          | Some { typ = Struct parent_fields; _ } ->
+              Array.iteri
+                (fun k parent_field ->
+                  if k < Array.length fields then
+                    let own = field_name fields.(k)
+                    and inherited = field_name parent_field in
+                    if own.desc <> inherited.desc then
+                      Error.renamed_field d ~location:own.info ~inherited
+                        ~supertype:sup)
+                parent_fields
+          | _ -> ())
+      | _ -> ())
+    expanded
 
 (* The built-in type names a [type] declaration (or a [rec] member) may not
    take: [T::] extends to declared types, making the [::] left-hand side one
@@ -2058,6 +2104,7 @@ let add_type d (ctx : type_context) ty =
   (* Expand [..] splices before building the internal type and before the final
      [ctx.types] override below, so both see the supertype's fields. *)
   let ty = expand_splices d ctx ty in
+  check_inherited_field_names d ctx ty;
   match rectype d ctx ty with
   | None ->
       (* Remove temporary names on failure *)

@@ -1,6 +1,7 @@
 Converting Wasm back to Wax reconstructs `..` when a struct subtype's leading
-fields exactly match (name and type) its supertype's full field list. A renamed
-or covariantly-refined inherited field is not a verbatim copy, so it stays
+fields exactly match (name and type) its supertype's full field list. An
+inherited field takes its supertype's name, so one the Wasm names differently
+still collapses; a covariantly-refined one is not a verbatim copy, so it stays
 explicit.
 
   $ wax -i wat -f wax - <<'WAT'
@@ -24,7 +25,7 @@ explicit.
   }
   type e = open { x: i32 };
   type chain: d = open { .., z: i32 };
-  type renamed: base = open { other: i32, z: i32 };
+  type renamed: base = open { .., z: i32 };
   type refined_p = open { f: &?base };
   type refined: refined_p = open { f: &base, w: i32 };
 

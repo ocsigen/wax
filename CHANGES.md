@@ -10,6 +10,13 @@ grammar keeps none, and both are versioned independently of the toolchain.
 
 ### Language
 
+- A struct subtype must keep the names its supertype gives the inherited
+  fields: `type b: a = { y: i32 }` where `a` is `{ x: i32 }` is now an error,
+  so a field has one name in all the subtypes of a type and `v.x` names it
+  whatever the type of `v` in the hierarchy. Converting a WebAssembly module
+  whose subtype renames an inherited field gives the field its supertype's
+  name instead, and renames a clashing field of the subtype's own; only the
+  names change.
 - A continuation can no longer be cast with `as`: it carries no runtime type,
   so `(c as &k0).resume()` is now an error whose hint gives the ascription
   `(c : &k0)`, which means the same. Converting from WebAssembly writes the

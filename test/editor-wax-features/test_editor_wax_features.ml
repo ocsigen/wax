@@ -128,16 +128,15 @@ let () =
   print_newline ();
 
   (* A field access whose field is at another position in another
-     configuration is fine in each: [wax check] accepts it, and only
-     converting the module as one for every configuration rejects it. The
-     editor reports what [wax check] does. *)
+     configuration (a type defined differently in each branch) is fine in
+     each: [wax check] accepts it, and the editor reports what [wax check]
+     does. *)
   Printf.printf "=== diagnostics (configuration-dependent field position) ===\n";
   let diags =
     Wax_editor.check_string
-      "type s1 = open { f: i32 };\n\
-       type s2: s1 = { a: i32, f: i32 };\n\
-       #[if(p)] { fn make() -> &s1 { return {s1| f: 1}; } }\n\
-       #[else] { fn make() -> &s2 { return {s2| a: 1, f: 2}; } }\n\
+      "#[if(p)] { type t = { f: i32 }; fn make() -> &t { return {t| f: 1}; } }\n\
+       #[else] { type t = { a: i32, f: i32 };\n\
+       fn make() -> &t { return {t| a: 1, f: 2}; } }\n\
        #[export] fn get() -> i32 { return make().f; }\n"
   in
   List.iter

@@ -1,35 +1,38 @@
 A field access outside a conditional annotation is converted once for every
-configuration, from the struct type its value has in one of them. Here make()
-returns an s1 in one configuration and an s2 in the other, and s2 has the
-field f at another position: struct.get $s1 $f is valid on an s2, but reads
-its field a. Each configuration is fine on its own, so check accepts it;
-converting the module unresolved rejects it.
+configuration, from the struct type its value has in one of them. A field
+cannot move within a type hierarchy, as a subtype keeps its supertype's field
+names: moved.wax, where s2 would put s1's field f at another position, is
+rejected where s2 is defined.
 
   $ wax check moved.wax
-  $ wax -f wat moved.wax
   Error:
-    The field 'f' is at a different position in the struct types this value has
-    under different conditional annotations, so this access has no single
-    WebAssembly form.
-    ──➤  moved.wax:17:12
-  15 │ #[export]
-  16 │ fn get() -> i32 {
-  17 │     return make().f;
-     ·            ^^^^^^^^
-  18 │ }
-  19 │ 
-  Hint:
-    Access it in the branches of a conditional, or resolve the conditionals with
-    -D.
+    This field is the field 'f' of 's1', so it must keep that name: a field has
+    one name in all the subtypes of a type.
+   ──➤  moved.wax:2:17
+  1 │ type s1 = open { f: i32 };
+    ·                  ^ The supertype names it here.
+  2 │ type s2: s1 = { a: i32, f: i32 };
+    ·                 ^
+  3 │ #[if(p)]
+  4 │ {
+  Hint: Name it 'f', or write '..' to inherit the supertype's fields.
   [128]
-  $ wax -D p=false -f wat moved.wax
-  (type $s1 (sub (struct (field $f i32))))
-  (type $s2 (sub final $s1 (struct (field $a i32) (field $f i32))))
-  (func $make (result (ref $s2))
-    (return (struct.new $s2 (i32.const 1) (i32.const 2)))
+
+A type defined differently in each branch is fine: the access names the field,
+which each configuration finds at its own position.
+
+  $ wax -f wat per-branch.wax
+  (@if $p
+    (@then
+      (type $t (struct (field $f i32)))
+      (func $make (result (ref $t)) (return (struct.new $t (i32.const 1)))))
+    (@else
+      (type $t (struct (field $a i32) (field $f i32)))
+      (func $make (result (ref $t))
+        (return (struct.new $t (i32.const 1) (i32.const 2)))))
   )
   (func $get (export "get") (result i32)
-    (return (struct.get $s2 $f (call $make)))
+    (return (struct.get $t $f (call $make)))
   )
 
 Where the field is at the same position in every configuration, the access

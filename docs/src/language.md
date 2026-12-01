@@ -1409,8 +1409,10 @@ rec {
 ### Subtyping
 
 `type sub : super` declares `sub` as a subtype of `super`: it repeats the
-supertype's fields in order and may add more, and a `&sub` is accepted wherever
-a `&super` is expected. Types are *final* by default; a type must be declared
+supertype's fields in order, with the same names, and may add more, and a
+`&sub` is accepted wherever a `&super` is expected. A field has one name in all
+the subtypes of a type, so `s.kind` names the same field whatever the type of
+`s` in the hierarchy. Types are *final* by default; a type must be declared
 `open` to be extended.
 
 ```wax,check
@@ -1431,9 +1433,13 @@ type circle : shape = { .., radius: f64 };
 ```
 
 `..` must come first and appear once, and only where there is a supertype to
-inherit from. An inherited field that is *renamed* or whose type is *refined*
-(a covariant subtype) is no longer a verbatim copy, so it must be written out
-explicitly rather than covered by `..`.
+inherit from. An inherited field whose type is *refined* (a covariant subtype)
+is no longer a verbatim copy, so it must be written out explicitly rather than
+covered by `..`.
+
+WebAssembly lets a subtype name an inherited field differently. Converting
+such a module to Wax gives the field its supertype's name, and renames a field
+of the subtype's own whose name then clashes; only the names change.
 
 ## Exact References and Descriptors
 

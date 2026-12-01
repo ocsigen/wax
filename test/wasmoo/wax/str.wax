@@ -63,8 +63,8 @@ const re_word_letters: &char_table =
     ]; // Latin-1 accented lowercase
 
 type stack = open { next: &?stack };
-type pos: stack = { pos_previous: &?stack, pc: i32, pos: i32 };
-type undo: stack = { undo_previous: &?stack, tbl: &int_array, idx: i32, val: i32 };
+type pos: stack = { .., pc: i32, pos: i32 };
+type undo: stack = { .., tbl: &int_array, idx: i32, val: i32 };
 
 fn is_word_letter(c: i32) -> i32 {
     1 & re_word_letters[c >>u 3] as i32_u >>u (c & 7);
@@ -193,25 +193,14 @@ fn re_match(vre: &eq, s: &bytes, pos: i32, accept_partial_match: i32) -> &eq {
                                 // BEGGROUP
                                 idx = instr >>u 8;
                                 stack =
-                                    {
-                                        undo_previous: stack,
-                                        tbl: group_start,
-                                        idx,
-                                        val: group_start[idx],
-                                    };
+                                    { next: stack, tbl: group_start, idx, val: group_start[idx] };
                                 group_start[idx] = pos;
                                 br 'continue;
                             }
                             'ENDGROUP: {
                                 // ENDGROUP
                                 idx = instr >>u 8;
-                                stack =
-                                    {
-                                        undo_previous: stack,
-                                        tbl: group_end,
-                                        idx,
-                                        val: group_end[idx],
-                                    };
+                                stack = { next: stack, tbl: group_end, idx, val: group_end[idx] };
                                 group_end[idx] = pos;
                                 br 'continue;
                             }
@@ -273,19 +262,14 @@ fn re_match(vre: &eq, s: &bytes, pos: i32, accept_partial_match: i32) -> &eq {
                             }
                             'PUSHBACK: {
                                 // PUSHBACK
-                                stack = { pos_previous: stack, pc: pc + (instr >>s 8), pos };
+                                stack = { next: stack, pc: pc + (instr >>s 8), pos };
                                 br 'continue;
                             }
                             'SETMARK: {
                                 // SETMARK
                                 idx = instr >>u 8;
                                 stack =
-                                    {
-                                        undo_previous: stack,
-                                        tbl: re_register,
-                                        idx,
-                                        val: re_register[idx],
-                                    };
+                                    { next: stack, tbl: re_register, idx, val: re_register[idx] };
                                 re_register[idx] = pos;
                                 br 'continue;
                             }
@@ -307,11 +291,11 @@ fn re_match(vre: &eq, s: &bytes, pos: i32, accept_partial_match: i32) -> &eq {
                             let p = br_on_cast_fail 'undo &pos br_on_null 'reject stack;
                             pc = p.pc;
                             pos = p.pos;
-                            stack = p.pos_previous;
+                            stack = p.next;
                             br 'continue;
                         } as &undo;
                     u.tbl[u.idx] = u.val;
-                    stack = u.undo_previous;
+                    stack = u.next;
                     br 'loop;
                 }
             }

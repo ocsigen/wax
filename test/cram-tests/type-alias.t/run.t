@@ -1150,25 +1150,22 @@ and has no single form where what it leaves when the cast fails does not fit.
 
 A field access on a value whose struct type differs between configurations
 reads the field at the position it has in one of them. The struct types are
-related by subtyping, so that access is valid in every configuration, but it
-reads the wrong field where the field moved (see also cond-field-position.t).
+related by subtyping, and a subtype keeps its supertype's field names, so the
+field is at the same position in all of them: field.wax, where s2 would move
+s1's field f, is rejected where s2 is defined (see also cond-field-position.t).
 
   $ wax check field.wax
-  $ wax -f wat field.wax
   Error:
-    The field 'f' is at a different position in the struct types this value has
-    under different conditional annotations, so this access has no single
-    WebAssembly form.
-    ──➤  field.wax:13:12
-  11 │ #[export]
-  12 │ fn get(x: n) -> i32 {
-  13 │     return x.f;
-     ·            ^^^
-  14 │ }
-  15 │ 
-  Hint:
-    Access it in the branches of a conditional, or resolve the conditionals with
-    -D.
+    This field is the field 'f' of 's1', so it must keep that name: a field has
+    one name in all the subtypes of a type.
+   ──➤  field.wax:2:17
+  1 │ type s1 = open { f: i32 };
+    ·                  ^ The supertype names it here.
+  2 │ type s2: s1 = { a: i32, f: i32 };
+    ·                 ^
+  3 │ #[if(p)]
+  4 │ {
+  Hint: Name it 'f', or write '..' to inherit the supertype's fields.
   [128]
   $ wax -f wat field-same.wax
   (type $s1 (sub (struct (field $f i32))))

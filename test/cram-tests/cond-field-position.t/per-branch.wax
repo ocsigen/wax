@@ -1,0 +1,18 @@
+#[if(p)]
+{
+    type t = { f: i32 };
+    fn make() -> &t {
+        return {t| f: 1};
+    }
+}
+#[else]
+{
+    type t = { a: i32, f: i32 };
+    fn make() -> &t {
+        return {t| a: 1, f: 2};
+    }
+}
+#[export]
+fn get() -> i32 {
+    return make().f;
+}
