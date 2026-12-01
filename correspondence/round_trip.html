@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-cd6e2c46.js";
+            window.path_to_searchindex_js = "../searchindex-fe2060f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-15e75985.js"></script>
@@ -203,15 +203,14 @@ nested <code>br_on_cast</code> ladder rather than the flat chain. The ladder sha
 itself round-trips byte-for-byte. (<code>--faithful</code> keeps the flat chain.)</p>
 </li>
 <li>
-<p><strong>Redundant <code>ref.cast</code> erased (best-effort).</strong> A <code>ref.cast</code> decompiles to an
-<code>as</code> ascription, which is dropped when the operand’s inferred type is already
-a subtype of the target (an identity cast or an upcast), so it recompiles to
-no instruction. A genuine downcast is kept and re-emits <code>ref.cast</code>. The
-decompiler also inserts scaffolding casts of its own (a member-access
-receiver, a <code>call_ref</code> callee) to nullable reference types, and these are
-indistinguishable from a redundant source cast to a nullable type, so cast
-keeping is best-effort. A few load-bearing ascriptions (a width pin, a
-bottom-reference type name, a continuation type immediate) are never dropped.</p>
+<p><strong>A redundant <code>ref.cast</code> of a hole may be erased.</strong> A <code>ref.cast</code> decompiles
+to an <code>as</code> cast and re-emits <code>ref.cast</code>, even when it is redundant (an
+identity cast or an upcast). The types the decompiler states for its own
+needs (a member-access receiver, a <code>call_ref</code> callee, a number’s width) are
+ascriptions, which emit nothing. The exception is a cast of a stack value
+written as a hole <code>_</code>: a type the decompiler states on a hole stays a cast,
+so the two cannot be told apart there, and such a cast is dropped when it is
+redundant.</p>
 </li>
 <li>
 <p><strong>A typed <code>select</code> may lose its immediate.</strong> The value type is always
@@ -261,7 +260,7 @@ immediate of an instruction that takes it from its operand, such as
 structure the reshaping recoveries would otherwise change. It keeps the
 <code>eq; eqz</code> pair rather than fusing to <code>t.ne</code> (divergence 2), keeps a flat
 <code>br_on_cast_fail</code> chain rather than recovering the <code>br_on_cast</code> ladder
-(divergence 3), and keeps a redundant non-null <code>ref.cast</code> as an <code>as</code> ascription
+(divergence 3), and keeps a redundant non-null <code>ref.cast</code> of a hole
 (divergence 4). The other divergences are inert normalisations it does not gate.</p>
 <h2 id="how-this-is-checked"><a class="header" href="#how-this-is-checked">How this is checked</a></h2>
 <p>These guarantees are enforced by a differential fuzzing harness that compares
