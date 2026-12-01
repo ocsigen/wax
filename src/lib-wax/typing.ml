@@ -152,6 +152,28 @@ module Error = struct
   (* A cast/test whose operand already has the target type. A redundant cast (not
      a test, whose value cannot be dropped safely) carries an [edit] that removes
      it, so the editor can offer a quick fix. *)
+  (* A reference cast [e as t] that always succeeds, the value's type being a
+     subtype of [t] already. [ascription] is the ascription to write instead,
+     as written from the source, if available. *)
+  let upcast ?edit context ~location ~ascription =
+    warn ?edit ~warning:Wax_utils.Warning.Upcast ~universal:true context
+      ~location
+      ~hint:
+        (match ascription with
+        | Some a ->
+            text "Write the ascription"
+            ++ kw a
+            ++ text
+                 "instead, which states the type without a check, or remove \
+                  the cast if the type is not needed."
+        | None ->
+            text
+              "Write an ascription '(e : t)' instead, which states the type \
+               without a check, or remove the cast if the type is not needed.")
+      (text
+         "This cast always succeeds, since the value already has this type or \
+          a subtype of it, yet it still runs a check.")
+
   let redundant_cast ?edit context ~location ~is_test =
     warn ?edit ~warning:Wax_utils.Warning.Redundant_operation ~universal:true
       context ~location
@@ -1037,6 +1059,22 @@ module Error = struct
   (* A cast to a continuation type that is not a provable no-op: continuations
      carry no RTT, so no cast can ever narrow one — point at the value's
      introduction, not the cast site. *)
+  (* [as] on a continuation whose type is already a subtype of the target: a
+     continuation has no runtime type, so it is stated with an ascription.
+     [ascription] is that ascription as written from the source, if any. *)
+  let cont_cast context ~location ~ascription =
+    report context ~location
+      ~hint:
+        (match ascription with
+        | Some a ->
+            (text "To use it at this type, write the ascription" ++ kw a)
+            ^^ text ", which states the type without a cast."
+        | None ->
+            text
+              "To use it at this type, write an ascription '(e : t)', which \
+               states the type without a cast.")
+      (text "A continuation cannot be cast: it carries no runtime type.")
+
   let cont_cast_not_ascription context ~location =
     report context ~location
       ~hint:
@@ -4366,6 +4404,41 @@ let context_block_typ ctx ~keyword (block_start : Lexing.position)
   else if ctx.simplify && redundant then { typ with results = [||] }
   else typ
 
+(* The ascription [(e : t)] that states the type a cast [e as t] at
+   [cast_loc] names, as written in the source, with [operand_loc] the span of
+   [e]; [None] when the source is unavailable or not of that shape. Returns
+   the ascription, and the text to replace the cast's span with: the same,
+   or without the parentheses when the cast already sits in some. *)
+let ascription_of_cast ctx ~(cast_loc : Ast.location)
+    ~(operand_loc : Ast.location) =
+  match (source_slice ctx operand_loc, source_slice ctx cast_loc) with
+  | Some op, Some whole
+    when String.length whole > String.length op
+         && String.sub whole 0 (String.length op) = op ->
+      let rest =
+        String.trim
+          (String.sub whole (String.length op)
+             (String.length whole - String.length op))
+      in
+      if String.length rest < 3 || String.sub rest 0 3 <> "as " then None
+      else
+        let target = String.trim (String.sub rest 3 (String.length rest - 3)) in
+        let inner = op ^ " : " ^ target in
+        let parenthesized =
+          match Wax_utils.Diagnostic.source ctx.diagnostics with
+          | Some src ->
+              let s = cast_loc.loc_start.pos_cnum
+              and e = cast_loc.loc_end.pos_cnum in
+              s > 0
+              && e < String.length src
+              && src.[s - 1] = '('
+              && src.[e] = ')'
+          | None -> false
+        in
+        let full = "(" ^ inner ^ ")" in
+        Some (full, if parenthesized then inner else full)
+  | _ -> None
+
 (* Lint a reference cast ([is_test = false]) or test ([is_test = true]) given the
    operand's inferred type and the interned target type. Under single-inheritance
    subtyping two heap types share a value only when one is a subtype of the
@@ -4379,8 +4452,8 @@ let context_block_typ ctx ~keyword (block_start : Lexing.position)
    [operand_location] is the source span of the cast's operand, used (under
    [ctx.suggest]) to offer a quick fix that removes a redundant cast by deleting
    the ' as t' suffix running from the operand's end to the cast's end. *)
-let lint_ref_cast ?operand_location ctx ~location ~is_test op_natural
-    target_natural =
+let lint_ref_cast ?operand_location ?(upcast_fixable = true) ctx ~location
+    ~is_test op_natural target_natural =
   let info = subtyping_info ctx in
   (* Report the INNERMOST always-trapping cast of a chain only: a cast or test
      over a value that can never be produced is unreachable, and whatever it says
@@ -4414,7 +4487,7 @@ let lint_ref_cast ?operand_location ctx ~location ~is_test op_natural
   match (op_natural, target_natural) with
   | ( Valtype { typ = Ref { typ = op_src; _ }; internal = Ref op; _ },
       Valtype { internal = Ref tgt; _ } )
-    when is_test || not (is_bottom_heaptype op_src) ->
+    when is_test || not (is_bottom_heaptype op_src) -> (
       (* [any] <-> [extern] across hierarchies is the lossless
          [extern.convert_any] / [any.convert_extern] conversion (the surface
          spells it [as &extern] / [as &any]), not a [ref.cast]: it never traps
@@ -4435,13 +4508,26 @@ let lint_ref_cast ?operand_location ctx ~location ~is_test op_natural
       else if (not related) && not (op.nullable && tgt.nullable) then
         cast_always_fails ()
       else if Wax_wasm.Types.ref_subtype info op tgt then
-        let edit =
-          match operand_location with
-          | Some (ol : Ast.location) when ctx.suggest && not is_test ->
-              Some (deletion_edit (span ol.loc_end location.loc_end))
-          | _ -> None
-        in
-        redundant_cast ?edit ()
+        match operand_location with
+        | Some operand_loc when (not is_test) && upcast_fixable ->
+            (* A reference cast that always succeeds still runs a check; the
+               ascription states the type without one. *)
+            let ascription =
+              ascription_of_cast ctx ~cast_loc:location ~operand_loc
+            in
+            let edit =
+              match ascription with
+              | Some (_, replacement) when ctx.suggest ->
+                  Some
+                    {
+                      Wax_utils.Diagnostic.edit_location = location;
+                      new_text = replacement;
+                    }
+              | _ -> None
+            in
+            Error.upcast ?edit ctx.diagnostics ~location
+              ~ascription:(Option.map fst ascription)
+        | _ -> redundant_cast ())
   | ( Valtype { typ = Ref { typ = op_src; _ }; internal = Ref op; _ },
       Valtype { internal = I32 | I64; _ } )
     when (not is_test)
@@ -7481,7 +7567,28 @@ and type_cast ctx i =
             let* i', _ = check_instruction ctx ty i' in
             return i'
       in
-      return_expression i (Cast (i', typ)) ty
+      (* When converting from Wasm, a continuation ascription that names the
+         operand's own type is dropped: [From_wasm] pins every resume, switch
+         and bind operand with one, and re-typing infers the same immediate
+         without it. One naming a strict supertype stays, as it selects the
+         instruction's immediate, and so does one whose operand takes its type
+         from it: a [null], a hole, or an untyped [select] (of holes). *)
+      let own_continuation_type =
+        (ctx.simplify || ctx.faithful)
+        && (match i'.desc with Null | Hole | Select _ -> false | _ -> true)
+        && (match t with
+          | Ref { typ; _ } -> is_cont_heaptype ctx typ
+          | _ -> false)
+        &&
+        match (Cell.get (expression_type ctx i'), t) with
+        | ( Valtype { typ = Ref { typ = Type a | Exact a; _ }; _ },
+            Ref { typ = Type b | Exact b; _ } ) ->
+            a.desc = b.desc
+        | _ -> false
+      in
+      if own_continuation_type then
+        return { i' with info = ([| ty |], snd i'.info) }
+      else return_expression i (Cast (i', typ)) ty
   | Cast (i', typ) ->
       (* An inner cast [(e as t) as u] that [simplify]/[--faithful] would drop as
          redundant, but which is load-bearing: dropping the NODE collapses the
@@ -7710,16 +7817,20 @@ and type_cast ctx i =
       let cast_failed =
         match target_valtype with
         | Some _ when cont_target ->
-            (* Accepted exactly when it is a provable no-op — the cases
-               [subtype] validates: the operand's static type is already a
-               subtype of the target (identity or upcast, letting a [resume]
-               go through a supertype signature), a [null] literal with a
-               nullable target ([ref.null], no cast), or a stack-polymorphic
-               operand (dead code, or an unconstrained inference cell the
-               ascription pins). NOT the general [cast] castability check
-               below, which admits runtime downcasts. *)
-            if not (subtype ctx ty' ty) then
-              Error.cont_cast_not_ascription ctx.diagnostics ~location:i.info;
+            (* A continuation has no runtime type, so [as] cannot cast it. When
+               the operand's static type is already a subtype of the target (an
+               identity or upcast, a [null] literal with a nullable target, or
+               a stack-polymorphic operand), the ascription [(e : t)] states
+               the type, and the hint spells it; otherwise the value needs its
+               precise type where it is introduced. *)
+            if subtype ctx ty' ty then
+              let ascription =
+                Option.map fst
+                  (ascription_of_cast ctx ~cast_loc:i.info
+                     ~operand_loc:(snd i'.info))
+              in
+              Error.cont_cast ctx.diagnostics ~location:i.info ~ascription
+            else Error.cont_cast_not_ascription ctx.diagnostics ~location:i.info;
             false
         | Some t ->
             if cast ctx ty' t then false
@@ -7781,8 +7892,16 @@ and type_cast ctx i =
          are dropped below — and for a continuation target, whose "redundant"
          upcast is the intended use (a compile-time ascription). *)
       if ctx.warn_unused && (not ctx.simplify) && not cont_target then
-        lint_ref_cast ~operand_location:(snd i'.info) ctx ~location:i.info
-          ~is_test:false ty'_natural (Cell.get ty);
+        lint_ref_cast ~operand_location:(snd i'.info)
+          ~upcast_fixable:
+            (* An ascription is no replacement for a cast of a hole, which
+               types the value it captures, nor for one of a table element,
+               which a call through it absorbs into a [call_indirect]. *)
+            (match i'.desc with
+            | Hole -> false
+            | ArrayGet ({ desc = Get t; _ }, _) -> not (table_receiver ctx t)
+            | _ -> true)
+          ctx ~location:i.info ~is_test:false ty'_natural (Cell.get ty);
       (* A cast is load-bearing when its target differs from the type the inner
          expression would settle on if the cast were removed — its natural
          default, read from [ty'_natural] (the inner type *before* [cast] above
@@ -12696,6 +12815,9 @@ and constant_instruction ctx i =
   | Cast ({ desc = Null; _ }, Valtype (Ref { nullable = true; _ })) ->
       (* ref.null *)
       false
+  (* An ascription lowers to its operand alone, so it is constant when the
+     operand is ([(null : &?k)], the typed null of a continuation). *)
+  | Cast (i', Ascribed _) -> constant_instruction ctx i'
   | Cast (i', Valtype (Ref { typ = I31; _ })) -> (
       if
         (* ref.i31 *)

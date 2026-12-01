@@ -507,8 +507,9 @@ The parenthesized form `(e : t)` *asserts* a type instead of converting to it:
 It compiles to nothing. Use it to pin a literal's width or to widen a
 reference without the runtime machinery of a cast; where `as` would insert an
 instruction (or a runtime `ref.cast`), an ascription that does not hold is a
-compile-time error instead. (A continuation type is the exception: there `as`
-also compiles to nothing; see [stack switching](#stack-switching).)
+compile-time error instead. A reference cast with `as` to a type the value
+already has, or to a supertype of it, still runs a check; the
+[`upcast`](cli.md#warnings) warning suggests the ascription instead.
 
 ```wax
 let x = (1 : i64);        // pin the literal's width
@@ -1889,13 +1890,12 @@ immediate of the resume methods, is inferred from the continuation operand's
 static type — the call_ref model, so the receiver must have a *declared*
 continuation type.
 
-Continuations carry no runtime type information, so `as` with a continuation
-target is a *compile-time ascription*, not a cast: it is accepted exactly when
-it is a provable no-op — the operand's type is already a subtype of the target
-(`(c as &k0).resume(x)` resumes through the supertype signature, selecting the
-`resume $k0` immediate), a `null` literal with a nullable target, or dead code
-the ascription pins — and it compiles to no instruction. The ascription form
-`(c : &k0)` is accepted in the same cases and means the same. A `&cont` can never
+Continuations carry no runtime type information, so a continuation is never
+cast: `as` with a continuation target is an error. An
+[ascription](#type-ascription) gives one a supertype instead:
+`(c : &k0).resume(x)` resumes through the supertype signature, selecting the
+`resume $k0` immediate, and compiles to no instruction. A typed null is written
+the same way, `(null : &?k0)`. A `&cont` can never
 be *narrowed*: an abstract reference cannot be resumed, and no cast can fix it,
 so give the value its precise type where it is introduced (a parameter, local
 or block-result annotation). `is` and `br_on_cast` reject continuation targets

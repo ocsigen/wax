@@ -855,11 +855,11 @@ fi
 # break (e.g. shift-count-overflow, a tautological comparison, a constant trap).
 # Compare the SET of warning codes — locations differ between the two forms —
 # minus the intentionally one-sided lints (precedence, arm-fallthrough,
-# call-order and bitwise-condition are wax-only: they are about Wax syntax, the
-# arms of a match or try, the written order of a call's operands, or an infix
-# `&` condition; eager-select's wasm side covers only folded selects; the
+# call-order, bitwise-condition and upcast are wax-only: they are about Wax
+# syntax, the arms of a match or try, the written order of a call's operands,
+# an infix `&` condition, or `as` where an ascription would do; eager-select's wasm side covers only folded selects; the
 # naming lints fire only while decompiling wasm->wax, never in a `check`).
-parity_excl='precedence|arm-fallthrough|call-order|bitwise-condition|eager-select|naming-conflict|reserved-word-rename|generated-name|compound-assignment|field-punning|redundant-annotation'
+parity_excl='precedence|arm-fallthrough|call-order|bitwise-condition|upcast|eager-select|naming-conflict|reserved-word-rename|generated-name|compound-assignment|field-punning|redundant-annotation'
 # Value-dependent lints read an operand's VALUE or concrete TYPE. A hole ([_]) or
 # under-specified literal ([{}]) in the decompiled wax hides that from the typer,
 # while the lowered wat exposes the concrete operand to the validator — so a
@@ -905,6 +905,7 @@ if [ -n "$waxf" ] && [ -n "$watf" ]; then
     excl="$excl|$value_lints"
   fi
   cwax="$(lint_codes "$waxf" "$excl")"
+  cwax_all="$(lint_codes "$waxf" "^$")"
   cwat="$(lint_codes "$watf" "$excl")"
   if [ "$cwax" != "$cwat" ]; then
     only_wax="$(comm -23 <(printf '%s\n' "$cwax") <(printf '%s\n' "$cwat"))"
@@ -918,6 +919,12 @@ if [ -n "$waxf" ] && [ -n "$watf" ]; then
     # WAT-ONLY one (the validator firing what the typer does not) would be a real
     # bug and is kept.
     only_wax="$(printf '%s\n' "$only_wax" | grep -vxE 'redundant-operation' || true)"
+    # A reference upcast is [upcast] on the Wax side and [redundant-operation]
+    # on the Wasm side, so a WAT-only redundant-operation is expected when the
+    # Wax form reports an upcast.
+    if printf '%s\n' "$cwax_all" | grep -qxF upcast; then
+      only_wat="$(printf '%s\n' "$only_wat" | grep -vxE 'redundant-operation' || true)"
+    fi
     # [unused-field] on a TYPE is wax-side one-sided for the same reason: it asks
     # whether the SOURCE names the definition, and Wax infers types the wat form
     # must spell. A reftype can only name a type, so an inferred Wax type — a

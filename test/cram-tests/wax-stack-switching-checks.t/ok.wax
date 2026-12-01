@@ -1,6 +1,6 @@
 type ft = fn();
 type ct = cont ft;
-fn f(c: &?ct) { _ = c; let d: &?ct = null as &?ct; _ = d; }
+fn f(c: &?ct) { _ = c; let d: &?ct = (null : &?ct); _ = d; }
 
 rec {
     type ft1 = fn(&?ct2) -> i32;

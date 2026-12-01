@@ -90,7 +90,7 @@ the wax form silent. Regression: found by the lint-parity fuzz oracle.
   > WAX
   $ wax check -W correctness=warning -W redundant-operation=warning --error-format short redundant-chain.wax
   redundant-chain.wax:4:5: warning: This cast always traps: the value can never have this type. [cast-always-fails]
-  redundant-chain.wax:4:5: warning: This cast is redundant: the value already has this type. [redundant-operation]
+  redundant-chain.wax:4:5: warning: This cast always succeeds, since the value already has this type or a subtype of it, yet it still runs a check. [upcast]
 
 The same two warnings on the lowered form, where the two casts have distinct
 start columns (a Wax cast chain shares one, since each cast's span starts at the

@@ -11,13 +11,11 @@ A continuation type must wrap a function type:
   2 │ 
   [128]
 
-A cast to a continuation type is a compile-time ascription: continuations
-carry no RTT, so it is accepted exactly when it lowers to no instruction — an
-identity or upcast (letting a resume go through a supertype signature, which
-selects that supertype's type immediate), a null literal with a nullable
-target, or a stack-polymorphic operand the ascription pins. No ref.cast is
-ever emitted, and no redundant-cast lint fires on the "redundant" upcast (it
-is the intended use):
+Continuations carry no runtime type, so a continuation is given a supertype
+with an ascription `(e : t)`, never a cast: an identity or upcast (letting a
+resume go through a supertype signature, which selects that supertype's type
+immediate), a null literal with a nullable target, or a stack-polymorphic
+operand the ascription pins. It lowers to no instruction:
 
   $ wax --validate ascription.wax -f wat
   (type $ft0 (sub (func (param i32) (result i32))))
@@ -35,11 +33,26 @@ is the intended use):
     (resume $k0 (local.get $x) (local.get $c))
   )
   
-  ;; a null literal cast to a nullable continuation target (ref.null)
+  ;; a null literal given a nullable continuation type (ref.null)
   (func $nullc (result (ref null $k0)) (ref.null $k0))
   
   ;; a stack-polymorphic operand: the ascription pins the type
   (func $dead (unreachable) (drop))
+
+Writing it as a cast with `as` is an error, whose hint gives the ascription:
+
+  $ wax check as-cont.wax
+  Error: A continuation cannot be cast: it carries no runtime type.
+   ──➤  as-cont.wax:4:32
+  2 │ type k0 = open cont ft;
+  3 │ type k1: k0 = cont ft;
+  4 │ fn f(c: &k1, x: i32) -> i32 { (c as &k0).resume(x); }
+    ·                                ^^^^^^^^
+  5 │ 
+  Hint:
+    To use it at this type, write the ascription '(c : &k0)', which states the
+    type without a cast.
+  [128]
 
 A genuine downcast stays rejected — no cast can ever fix it, so the hint
 points at the value's introduction:
@@ -87,11 +100,11 @@ continuation of the remaining result type:
     Type mismatch in this stack switching instruction: this handler must take
     the tag's parameters followed by a continuation of the remaining result
     type.
-   ──➤  resume-handler.wax:7:48
+   ──➤  resume-handler.wax:7:47
   5 │     _ =
   6 │         'on_foo: do &ft {
-  7 │             (null as &?ct).resume() on [foo -> 'on_foo];
-    ·                                                ^^^^^^^
+  7 │             (null : &?ct).resume() on [foo -> 'on_foo];
+    ·                                               ^^^^^^^
   8 │             unreachable;
   9 │         };
   [128]

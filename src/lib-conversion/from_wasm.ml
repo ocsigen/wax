@@ -2529,16 +2529,18 @@ let rec hole_reconnects (e : _ Ast.instr) =
   | Ast.Sequence (_ :: _ as l) -> hole_reconnects (List.hd (List.rev l))
   | _ -> false
 
-let rec pin_hierarchy pin (e : _ Ast.instr) =
+(* [pin_hierarchy] with [wrap] as the pin placed on the leaf: a cast for a
+   reference pin, an ascription for a continuation one (see [ascribe_cont]). *)
+let rec pin_hierarchy_with wrap (e : _ Ast.instr) =
   match e.Ast.desc with
   (* A hole, or an untyped [select] of holes: both re-parse type-adaptively (the
      select's result type is its arms'), so both take the target hierarchy under the
      outer cast and absorb it. Same shapes [type_hole_src]/[convert_src] pin. *)
-  | Ast.Hole | Ast.Select _ -> Some (cast_to pin e)
+  | Ast.Hole | Ast.Select _ -> Some (wrap e)
   | Ast.NonNull inner ->
       Option.map
         (fun inner -> { e with Ast.desc = Ast.NonNull inner })
-        (pin_hierarchy pin inner)
+        (pin_hierarchy_with wrap inner)
   (* A forwarding [br_on_null], and a [br_on_null] whose label carries values
      (the [Sequence] of delivered values then the tested ref): the value the
      outer cast consumes is the tested ref's non-null version, so the pin must
@@ -2551,14 +2553,16 @@ let rec pin_hierarchy pin (e : _ Ast.instr) =
   | Ast.Br_on_null (l, inner) ->
       Option.map
         (fun inner -> { e with Ast.desc = Ast.Br_on_null (l, inner) })
-        (pin_hierarchy pin inner)
+        (pin_hierarchy_with wrap inner)
   | Ast.Sequence (_ :: _ as l) ->
       let rev = List.rev l in
       Option.map
         (fun last ->
           { e with Ast.desc = Ast.Sequence (List.rev (last :: List.tl rev)) })
-        (pin_hierarchy pin (List.hd rev))
+        (pin_hierarchy_with wrap (List.hd rev))
   | _ -> None
+
+let pin_hierarchy pin e = pin_hierarchy_with (cast_to pin) e
 
 (* [pop_typed] carrying the receiver's width tag, for a method-form op that
    inherits its receiver's flexibility (a rotate, a float method). A hole is
@@ -3417,13 +3421,21 @@ and instruction_desc ctx (i : _ Src.instr) : unit Stack.t =
     | None -> { recv with Ast.desc = Ast.Cast (recv, pin) }
   in
   (* Ascribe the continuation operand — the last of [args] — with the
-     instruction's type immediate, [(c as &?ct)], so a resume/switch/bind
+     instruction's type immediate, [(c : &?ct)], so a resume/switch/bind
      through a supertype signature keeps its exact immediate on the round
-     trip. The ascription lowers to no instruction; re-typing drops it again
-     when it merely names the operand's own type. *)
+     trip. A continuation has no runtime type, so this is an ascription, not
+     a cast; it lowers to no instruction, and re-typing drops it again when it
+     merely names the operand's own type. *)
   let ascribe_cont ct args =
     match List.rev args with
-    | c :: rest -> List.rev (cast_ref c (Type ct) :: rest)
+    | c :: rest ->
+        let t = Ast.Ref { nullable = true; typ = Type ct } in
+        let c' =
+          match pin_hierarchy_with (ascribe_to t) c with
+          | Some c' -> c'
+          | None -> ascribe_to t c
+        in
+        List.rev (c' :: rest)
     | [] -> []
   in
   match i.desc with
@@ -4393,11 +4405,17 @@ and instruction_desc ctx (i : _ Src.instr) : unit Stack.t =
         (expect I32 (with_loc (BinOp (op_loc i.info Ast.Eq, e1, e2))))
   | RefFunc f -> Stack.push 1 (with_loc (Get (idx ctx `Func f)))
   | RefNull typ ->
+      (* [null as &?t] lowers to [ref.null t], with no cast. A continuation has
+         no runtime type, so its typed null is written as an ascription. *)
+      let ht = heaptype ctx typ in
+      let t = Ast.Ref { nullable = true; typ = ht } in
       Stack.push 1
         (with_loc
            (Cast
               ( with_loc Null,
-                Valtype (Ref { nullable = true; typ = heaptype ctx typ }) )))
+                match heaptype_hierarchy ctx ht with
+                | Some `Cont -> Ascribed t
+                | _ -> Valtype t )))
   | RefIsNull ->
       (* [ref.is_null] lowers to the Wax [!e] surface, which it shares with
          [i32.eqz]; with no ref backing it a bare hole re-parses as [i32.eqz] (a

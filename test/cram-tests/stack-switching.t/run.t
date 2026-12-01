@@ -130,7 +130,7 @@ instruction).
   type ft1: ft0 = fn(i32) -> i32;
   type k1: k0 = cont ft1;
   fn up(c: &k1, x: i32) -> i32 {
-      (c as &?k0).resume(x);
+      (c : &?k0).resume(x);
   }
   fn own(c: &k1, x: i32) -> i32 {
       c.resume(x);

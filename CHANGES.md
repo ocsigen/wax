@@ -10,6 +10,10 @@ grammar keeps none, and both are versioned independently of the toolchain.
 
 ### Language
 
+- A continuation can no longer be cast with `as`: it carries no runtime type,
+  so `(c as &k0).resume()` is now an error whose hint gives the ascription
+  `(c : &k0)`, which means the same. Converting from WebAssembly writes the
+  ascription, including a continuation's typed null, `(null : &?k)`.
 - A block, `if`, `loop` or `try` whose result type is left unwritten and that
   never completes, its value going to an enclosing label instead, now takes
   the type of the block it ends, wherever that block is: for instance
@@ -24,6 +28,10 @@ grammar keeps none, and both are versioned independently of the toolchain.
 
 ### Warnings
 
+- `upcast`: a reference cast `e as t` where `e` already has type `t` or a
+  subtype of it always succeeds, yet still runs a check. Shown by default,
+  with a fix that writes the ascription `(e : t)` instead. It was part of
+  the hidden `redundant-operation`.
 - `arm-fallthrough`: an arm of a `match` or `try` that can finish runs on into
   the next arm, so `p: &point => { r = p.x; } _ => { r = 0; }` always ends
   with `r = 0`. Reported when the arm certainly finishes and, for a `try`,

@@ -1,0 +1,4 @@
+type ft = fn(i32) -> i32;
+type k0 = open cont ft;
+type k1: k0 = cont ft;
+fn f(c: &k1, x: i32) -> i32 { (c as &k0).resume(x); }

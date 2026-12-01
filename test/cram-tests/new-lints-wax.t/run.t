@@ -50,8 +50,9 @@ The same three lints on Wax source, in the type checker.
 `cast-always-fails` (shown by default) plus the redundant cast (off by default):
 
   $ wax check -W redundant=warning casts.wax
-  Warning [redundant-operation]:
-    This cast is redundant: the value already has this type.
+  Warning [upcast]:
+    This cast always succeeds, since the value already has this type or a
+    subtype of it, yet it still runs a check.
    ──➤  casts.wax:6:29
   4 │ 
   5 │ #[export = "redundant"]
@@ -59,3 +60,6 @@ The same three lints on Wax source, in the type checker.
     ·                             ^^^^^^^
   7 │ 
   8 │ #[export = "downcast"]
+  Hint:
+    Write the ascription '(a : &A)' instead, which states the type without a
+    check, or remove the cast if the type is not needed.

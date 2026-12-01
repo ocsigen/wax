@@ -137,7 +137,8 @@ too:
   10 │     p + q + r;
   11 │ }
 
-A redundant cast is a `redundant-operation` warning that also carries a fix:
+A reference cast that always succeeds is an `upcast` warning, shown by
+default, whose fix rewrites it as an ascription:
 
   $ cat > c.wax <<'WAX'
   > type point = { x: i32 };
@@ -145,9 +146,10 @@ A redundant cast is a `redundant-operation` warning that also carries a fix:
   >     p as &point;
   > }
   > WAX
-  $ wax check -W redundant-operation=warning c.wax
-  Warning [redundant-operation]:
-    This cast is redundant: the value already has this type.
+  $ wax check c.wax
+  Warning [upcast]:
+    This cast always succeeds, since the value already has this type or a
+    subtype of it, yet it still runs a check.
    ──➤  c.wax:3:5
   1 │ type point = { x: i32 };
   2 │ fn k(p: &point) -> &point {
@@ -155,6 +157,9 @@ A redundant cast is a `redundant-operation` warning that also carries a fix:
     ·     ^^^^^^^^^^^
   4 │ }
   5 │ 
+  Hint:
+    Write the ascription '(p : &point)' instead, which states the type without a
+    check, or remove the cast if the type is not needed.
 
 The source scan that recovers the annotation span ignores comments, so a comment
 containing a ':' does not fool it: the suggestion still points at the real type.
@@ -251,3 +256,15 @@ sub-expression in parentheses:
   {"severity":"warning","file":"w.wax","startLine":2,"startColumn":8,"endLine":2,"endColumn":9,"startOffset":38,"endOffset":39,"message":"The local variable 'x' is never used.","warning":"unused-local","hint":null,"related":[],"edit":{"startLine":2,"startColumn":8,"endLine":2,"endColumn":8,"startOffset":38,"endOffset":38,"newText":"_"}}
   {"severity":"warning","file":"w.wax","startLine":3,"startColumn":4,"endLine":3,"endColumn":8,"startOffset":49,"endOffset":53,"message":"The label 'lbl' is never used.","warning":"unused-label","hint":null,"related":[],"edit":{"startLine":3,"startColumn":4,"endLine":3,"endColumn":10,"startOffset":49,"endOffset":55,"newText":""}}
   [128]
+
+No `upcast` is reported for a cast of a table element, which a call through it
+absorbs into a `call_indirect` (an ascription would turn it into a `call_ref`),
+nor for a cast of a hole, which types the value it captures:
+
+  $ cat > absorbed.wax <<'WAX'
+  > type cb = fn(i32) -> i32;
+  > table tab: &?cb [4];
+  > #[export]
+  > fn f(i: i32, x: i32) -> i32 { (tab[i] as &?cb)(x) }
+  > WAX
+  $ wax check absorbed.wax

@@ -245,8 +245,15 @@ server](#language-server)).
           on its result: an arithmetic identity (`x + 0`, `x * 1`, `x << 0`, …),
           an absorbing operand (`x * 0`, `x & 0`), two identical operands
           (`x - x`, `x ^ x`), a self-assignment (`x = x`), or a cast to a type
-          the operand already has. **Hidden by default** (these are common in
+          the operand already has (on Wax input, a reference cast is reported
+          as `upcast` instead). **Hidden by default** (these are common in
           generated code); enable with `-W redundant=warning`.
+        - `upcast` (group `redundant`): a reference cast `e as t` where `e`
+          already has type `t` or a subtype of it. The cast always succeeds,
+          yet still runs a check; the ascription `(e : t)` states the type
+          without one, and is what the quick-fix `edit` writes. Shown by
+          default. Wax-only: on Wasm input such a `ref.cast` is a
+          `redundant-operation`.
         - `truncated-coverage`: path-sensitive validation gave up after too
           many conditional configurations. Shown by default.
         - `confusable-unicode` (group `correctness`): a string the module
@@ -302,9 +309,9 @@ server](#language-server)).
     - Almost all of these lints apply to WebAssembly text/binary input as well
       as Wax: the Wasm validator runs the same checks, so `wax check foo.wat`
       reports them. (The exceptions are `precedence`, `arm-fallthrough`,
-      `call-order` and `bitwise-condition`, which are about Wax syntax and so
-      Wax-only, and `eager-select`, whose Wasm side covers only a folded
-      `select`.) On Wasm input `unused-result` covers discarding a constant or
+      `call-order`, `bitwise-condition` and `upcast`, which are about Wax
+      syntax and so Wax-only, and `eager-select`, whose Wasm side covers only
+      a folded `select`.) On Wasm input `unused-result` covers discarding a constant or
       a pure `local.get`/`global.get` read; for `unused-label` a numeric `br N`
       counts as a use of the label `N` levels out; `cast-always-fails` and
       `redundant-operation` reason about `ref.cast`/`ref.test` and constant

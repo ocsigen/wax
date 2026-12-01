@@ -79,6 +79,11 @@ type t =
       (** A condition [a & b] where one operand is a test (a comparison, [!],
           [is]) and the other is neither a test nor a constant, so the condition
           is false when the two values share no bit. Wax only. *)
+  | Upcast
+      (** A reference cast [e as t] whose operand's type is already a subtype of
+          [t]: it always succeeds, yet still runs a [ref.cast]. The ascription
+          [(e : t)] states the type without one. Wax only; on Wasm input, such a
+          [ref.cast] is a [Redundant_operation]. *)
   | Redundant_operation
       (** An operation with no effect on its result: an arithmetic identity
           ([x + 0], [x * 1], [x << 0], …), an absorbing operand ([x * 0],

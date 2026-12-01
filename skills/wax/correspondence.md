@@ -533,9 +533,9 @@ delivering the narrowed value out to its arm; such a ladder decompiles back to
 | `ref.test (ref (exact $t))` | `val is &!t` |
 | `ref.cast_desc_eq $t` | `val as descriptor(d)` |
 | `ref.cast_desc_eq (ref null …) $t` | `val as ?descriptor(d)` |
-| (no instruction) | `val as &k` (`k` a continuation type: a compile-time ascription) |
+| (no instruction) | `(val : &k)` (`k` a continuation type: an ascription) |
 
-There is no `ref.cast` (or `ref.test`/`br_on_cast`) to a continuation type: `as` with a continuation target is a compile-time ascription, accepted only when the operand's static type is already a subtype of the target (or the operand is a `null` literal / stack-polymorphic), and it emits nothing — its use is pinning the type immediate of a [`resume` through a supertype signature](#stack-switching-instructions).
+There is no `ref.cast` (or `ref.test`/`br_on_cast`) to a continuation type, so `as` with a continuation target is an error. The ascription `(val : &k)` states a supertype instead, and emits nothing; its use is pinning the type immediate of a [`resume` through a supertype signature](#stack-switching-instructions).
 
 A bare function name used as a value, `f` rather than the call `f(args)`, is `ref.func $f`: it produces a reference to the function. This works in a global initializer and anywhere a `&func` reference is expected (for example the callee of an [indirect call](language.md#indirect-calls)).
 
@@ -781,7 +781,7 @@ Both `try` forms compile to WebAssembly's `try_table` instruction (the current s
 
 These correspond to the WebAssembly [stack-switching proposal](https://github.com/WebAssembly/stack-switching). A continuation type is declared with `type k = cont ft;` (see [Types](correspondence.md)); `<k>` and `<tag>` below are the names of a continuation type and a tag respectively.
 
-The resume family and `switch` are methods on the continuation reference `c`; `cont.new` and `cont.bind` are the `T::new` / `T::bind` constructors of the declared continuation type (the `T::` namespace constructs a `&T`). The type immediates are not written: the `$k` of `resume`/`resume_throw`/`resume_throw_ref`/`switch`, and the *source* type of `bind`, are inferred from the static type of the continuation expression, exactly as `call_ref`'s type immediate comes from the callee's — so the receiver must have a *declared* continuation type (an abstract `&cont` is rejected; a cast can never narrow a continuation, so give the value its precise type where it is introduced). An identity/upcast ascription `(c as &k0).resume(x)` selects the supertype's immediate (`resume $k0`) and emits no instruction; decompilation inserts exactly this ascription when an instruction's type immediate is a strict supertype of its continuation operand's own type, so the immediate survives the round trip.
+The resume family and `switch` are methods on the continuation reference `c`; `cont.new` and `cont.bind` are the `T::new` / `T::bind` constructors of the declared continuation type (the `T::` namespace constructs a `&T`). The type immediates are not written: the `$k` of `resume`/`resume_throw`/`resume_throw_ref`/`switch`, and the *source* type of `bind`, are inferred from the static type of the continuation expression, exactly as `call_ref`'s type immediate comes from the callee's — so the receiver must have a *declared* continuation type (an abstract `&cont` is rejected; a cast can never narrow a continuation, so give the value its precise type where it is introduced). An identity/upcast ascription `(c : &k0).resume(x)` selects the supertype's immediate (`resume $k0`) and emits no instruction; decompilation inserts exactly this ascription when an instruction's type immediate is a strict supertype of its continuation operand's own type, so the immediate survives the round trip.
 
 | Wasm | Wax |
 |------|-----|

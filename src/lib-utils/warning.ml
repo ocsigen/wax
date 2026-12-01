@@ -17,6 +17,7 @@ type t =
   | Loop_runs_once
   | Call_order
   | Bitwise_condition
+  | Upcast
   | Redundant_operation
   | Truncated_coverage
   | Naming_conflict
@@ -47,6 +48,7 @@ let all =
     Loop_runs_once;
     Call_order;
     Bitwise_condition;
+    Upcast;
     Redundant_operation;
     Truncated_coverage;
     Naming_conflict;
@@ -77,6 +79,7 @@ let name = function
   | Loop_runs_once -> "loop-runs-once"
   | Call_order -> "call-order"
   | Bitwise_condition -> "bitwise-condition"
+  | Upcast -> "upcast"
   | Redundant_operation -> "redundant-operation"
   | Truncated_coverage -> "truncated-coverage"
   | Naming_conflict -> "naming-conflict"
@@ -133,6 +136,10 @@ let description = function
   | Bitwise_condition ->
       "A condition that combines a test with another value using '&', which is \
        false when the two have no bit in common."
+  | Upcast ->
+      "A reference cast written with 'as' that always succeeds, since the \
+       value's type is already a subtype of the target; it still runs a check, \
+       where an ascription '(e : t)' would not."
   | Redundant_operation ->
       "An operation with no effect on its result (an arithmetic identity, an \
        absorbing operand, identical operands, a self-assignment, or a \
@@ -164,7 +171,7 @@ let is_unnecessary = function
   | Unnecessary_mut | Shift_overflow | Constant_trap | Tautological_comparison
   | Constant_condition | Unused_result | Cast_always_fails | Eager_select
   | Precedence | Arm_fallthrough | Loop_runs_once | Call_order
-  | Bitwise_condition | Redundant_operation | Truncated_coverage
+  | Bitwise_condition | Upcast | Redundant_operation | Truncated_coverage
   | Naming_conflict | Reserved_word_rename | Generated_name
   | Compound_assignment | Field_punning | Redundant_annotation
   | Confusable_unicode ->
@@ -195,7 +202,7 @@ let group_table =
         Unused_label;
         Confusable_unicode;
       ] );
-    ("redundant", [ Redundant_operation; Unnecessary_mut ]);
+    ("redundant", [ Redundant_operation; Unnecessary_mut; Upcast ]);
     ("naming", [ Naming_conflict; Reserved_word_rename; Generated_name ]);
     ("suggestion", [ Compound_assignment; Field_punning; Redundant_annotation ]);
   ]
@@ -222,7 +229,7 @@ let default_policy = function
   | Shift_overflow | Constant_trap | Tautological_comparison
   | Constant_condition | Unused_result | Dead_code | Cast_always_fails
   | Eager_select | Precedence | Arm_fallthrough | Loop_runs_once | Call_order
-  | Truncated_coverage | Confusable_unicode ->
+  | Upcast | Truncated_coverage | Confusable_unicode ->
       Displayed
 
 let resolve (policy : policy) w = policy w
