@@ -175,6 +175,9 @@ grammar keeps none, and both are versioned independently of the toolchain.
   reference with a function type is called directly, a cast being needed only
   from `&func` or `&?func`. The WAT of the `find_first_zero` example now
   validates, and two broken links are fixed.
+- The guide claimed `dispatch` arms must be listed in reverse index order. Any
+  order works: it is the fall-through order, and the bracket alone decides
+  which arm an index reaches. The examples now list their arms in index order.
 
 ## 0.3.0
 

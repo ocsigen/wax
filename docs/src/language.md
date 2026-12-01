@@ -888,10 +888,10 @@ out-of-range index), and each arm gives that case's body:
 ```wax,check
 fn classify(x: i32) -> i32 {
     dispatch x ['zero, 'one, 'two, else 'big] {
-        'big:  { return 99; }
-        'two:  { return 30; }
-        'one:  { return 20; }
         'zero: { return 10; }
+        'one:  { return 20; }
+        'two:  { return 30; }
+        'big:  { return 99; }
     }
 }
 ```
@@ -906,18 +906,18 @@ distinct.
 `dispatch` lowers to one nested block per case, with the `br_table` in the
 innermost block and each case body just after its block. As in a C `switch`,
 cases **fall through**: reaching a case runs its body and then falls into the
-*next* arm listed, unless it branches away first. So the arms are written in
-fall-through order, which is the reverse of the bracket's index order: the
-last arm is the one index `0` reaches. The example above gives each case its
+*next* arm listed, unless it branches away first. The arms may be listed in
+any order: that order is the fall-through order, while the bracket alone
+decides which arm each index reaches. The example above gives each case its
 own result via `return`; to break out instead, branch to an enclosing label:
 
 ```wax
 let r: i32;
 'done: do {
     dispatch x ['zero, 'one, else 'two] {
-        'two:  { r = 30; }
-        'one:  { r = 20; br 'done; }
         'zero: { r = 10; br 'done; }
+        'one:  { r = 20; br 'done; }
+        'two:  { r = 30; }
     }
 }
 ```

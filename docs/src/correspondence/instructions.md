@@ -292,10 +292,13 @@ their blocks; a `br_table` matching that dense void-switch shape decompiles back
 to `dispatch`:
 
 ```
-(block $big (block $b (block $a           dispatch x ['zero, 'one, else 'big] {
-  (br_table $a $b $big (local.get $x)))     'big:  { … }
-  … 'one body …) … 'big body …)             'one:  { … }
-                                            'zero: { … } }
+(block $big                                    dispatch x ['zero, 'one, else 'big] {
+  (block $one                                    'zero: { … }
+    (block $zero                                 'one:  { … }
+      (br_table $zero $one $big (local.get $x)))   'big:  { … }
+    … 'zero body …)                            }
+  … 'one body …)
+… 'big body …
 ```
 
 `match` is a multi-way type test. It lowers to a ladder of blocks threading the
