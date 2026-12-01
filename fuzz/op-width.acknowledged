@@ -113,6 +113,7 @@ no-rule quote
 no-rule rec
 no-rule ref
 no-rule ref.array
+no-rule ref.cont
 no-rule ref.extern
 no-rule ref.host
 no-rule ref.struct
