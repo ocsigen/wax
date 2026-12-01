@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-45be5f3d.js";
+            window.path_to_searchindex_js = "searchindex-cd6e2c46.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-15e75985.js"></script>
@@ -1680,8 +1680,9 @@ to 0 and is in range, so both forms give 0.</p>
 It compiles to nothing. Use it to pin a literal’s width or to widen a
 reference without the runtime machinery of a cast; where <code>as</code> would insert an
 instruction (or a runtime <code>ref.cast</code>), an ascription that does not hold is a
-compile-time error instead. (A continuation type is the exception: there <code>as</code>
-also compiles to nothing; see <a href="#stack-switching">stack switching</a>.)</p>
+compile-time error instead. A reference cast with <code>as</code> to a type the value
+already has, or to a supertype of it, still runs a check; the
+<a href="#warnings"><code>upcast</code></a> warning suggests the ascription instead.</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">let</span> x = (<span class="hljs-number">1</span> : <span class="hljs-type">i64</span>);        <span class="hljs-comment">// pin the literal's width</span>
 (<span class="hljs-title">make_point</span>() : &amp;?<span class="hljs-type">any</span>);   <span class="hljs-comment">// widen the reference, no instruction</span></span></pre>
 
@@ -2218,7 +2219,8 @@ and inhabited only by <code>null</code>: <code>none</code> under <code>any</code
 <a href="#heap-types">Types → Heap Types</a> for how each maps to
 WebAssembly.</p>
 <h3 id="null"><a class="header" href="#null">Null</a></h3>
-<pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-literal">null</span>            <span class="hljs-comment">// Null reference (requires type context)</span></span></pre>
+<pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-literal">null</span>            <span class="hljs-comment">// Null reference (requires type context)</span>
+(<span class="hljs-literal">null</span> : &amp;?<span class="hljs-type">t</span>)    <span class="hljs-comment">// Null reference of type &amp;?t, where the context does not give it</span></span></pre>
 
 <h3 id="null-check"><a class="header" href="#null-check">Null Check</a></h3>
 <pre class="wax-highlight"><span class="hljs wax-code">!ref            <span class="hljs-comment">// True if ref is null</span>
@@ -2336,8 +2338,10 @@ each name is in scope for the others:</p>
 
 <h3 id="subtyping"><a class="header" href="#subtyping">Subtyping</a></h3>
 <p><code>type sub : super</code> declares <code>sub</code> as a subtype of <code>super</code>: it repeats the
-supertype’s fields in order and may add more, and a <code>&amp;sub</code> is accepted wherever
-a <code>&amp;super</code> is expected. Types are <em>final</em> by default; a type must be declared
+supertype’s fields in order, with the same names, and may add more, and a
+<code>&amp;sub</code> is accepted wherever a <code>&amp;super</code> is expected. A field has one name in all
+the subtypes of a type, so <code>s.kind</code> names the same field whatever the type of
+<code>s</code> in the hierarchy. Types are <em>final</em> by default; a type must be declared
 <code>open</code> to be extended.</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">type</span> <span class="hljs-type">shape</span> = <span class="hljs-keyword">open</span> { kind: <span class="hljs-type">i32</span> };
 <span class="hljs-keyword">type</span> <span class="hljs-type">circle</span> : shape = { kind: <span class="hljs-type">i32</span>, radius: <span class="hljs-type">f64</span> };
@@ -2352,9 +2356,12 @@ just its delta:</p>
 <span class="hljs-keyword">type</span> <span class="hljs-type">circle</span> : shape = { .., radius: <span class="hljs-type">f64</span> };</span></pre>
 
 <p><code>..</code> must come first and appear once, and only where there is a supertype to
-inherit from. An inherited field that is <em>renamed</em> or whose type is <em>refined</em>
-(a covariant subtype) is no longer a verbatim copy, so it must be written out
-explicitly rather than covered by <code>..</code>.</p>
+inherit from. An inherited field whose type is <em>refined</em> (a covariant subtype)
+is no longer a verbatim copy, so it must be written out explicitly rather than
+covered by <code>..</code>.</p>
+<p>WebAssembly lets a subtype name an inherited field differently. Converting
+such a module to Wax gives the field its supertype’s name, and renames a field
+of the subtype’s own whose name then clashes; only the names change.</p>
 <h2 id="exact-references-and-descriptors"><a class="header" href="#exact-references-and-descriptors">Exact References and Descriptors</a></h2>
 <p>The <a href="https://github.com/WebAssembly/custom-descriptors">custom-descriptors proposal</a>
 adds two related features, enabled together with <code>-X custom-descriptors</code> (off by
@@ -2693,13 +2700,12 @@ leading arguments away, yielding a <code>&amp;T</code>; its source type, like th
 immediate of the resume methods, is inferred from the continuation operand’s
 static type — the call_ref model, so the receiver must have a <em>declared</em>
 continuation type.</p>
-<p>Continuations carry no runtime type information, so <code>as</code> with a continuation
-target is a <em>compile-time ascription</em>, not a cast: it is accepted exactly when
-it is a provable no-op — the operand’s type is already a subtype of the target
-(<code>(c as &amp;k0).resume(x)</code> resumes through the supertype signature, selecting the
-<code>resume $k0</code> immediate), a <code>null</code> literal with a nullable target, or dead code
-the ascription pins — and it compiles to no instruction. The ascription form
-<code>(c : &amp;k0)</code> is accepted in the same cases and means the same. A <code>&amp;cont</code> can never
+<p>Continuations carry no runtime type information, so a continuation is never
+cast: <code>as</code> with a continuation target is an error. An
+<a href="#type-ascription">ascription</a> gives one a supertype instead:
+<code>(c : &amp;k0).resume(x)</code> resumes through the supertype signature, selecting the
+<code>resume $k0</code> immediate, and compiles to no instruction. A typed null is written
+the same way, <code>(null : &amp;?k0)</code>. A <code>&amp;cont</code> can never
 be <em>narrowed</em>: an abstract reference cannot be resumed, and no cast can fix it,
 so give the value its precise type where it is introduced (a parameter, local
 or block-result annotation). <code>is</code> and <code>br_on_cast</code> reject continuation targets
@@ -4307,7 +4313,7 @@ delivering the narrowed value out to its arm; such a ladder decompiles back to
 <tr><th>Wasm</th><th>Wax</th></tr>
 </thead>
 <tbody>
-<tr><td><code>ref.null</code></td><td><code>null</code></td></tr>
+<tr><td><code>ref.null</code></td><td><code>null</code>, or <code>(null : &amp;?t)</code> where the context does not give the type</td></tr>
 <tr><td><code>ref.func $f</code></td><td><code>f</code></td></tr>
 <tr><td><code>ref.is_null</code></td><td><code>!val</code></td></tr>
 <tr><td><code>ref.as_non_null</code></td><td><code>val!</code></td></tr>
@@ -4320,11 +4326,11 @@ delivering the narrowed value out to its arm; such a ladder decompiles back to
 <tr><td><code>ref.test (ref (exact $t))</code></td><td><code>val is &amp;!t</code></td></tr>
 <tr><td><code>ref.cast_desc_eq $t</code></td><td><code>val as descriptor(d)</code></td></tr>
 <tr><td><code>ref.cast_desc_eq (ref null …) $t</code></td><td><code>val as ?descriptor(d)</code></td></tr>
-<tr><td>(no instruction)</td><td><code>val as &amp;k</code> (<code>k</code> a continuation type: a compile-time ascription)</td></tr>
+<tr><td>(no instruction)</td><td><code>(val : &amp;k)</code> (<code>k</code> a continuation type: an ascription)</td></tr>
 </tbody>
 </table>
 </div>
-<p>There is no <code>ref.cast</code> (or <code>ref.test</code>/<code>br_on_cast</code>) to a continuation type: <code>as</code> with a continuation target is a compile-time ascription, accepted only when the operand’s static type is already a subtype of the target (or the operand is a <code>null</code> literal / stack-polymorphic), and it emits nothing — its use is pinning the type immediate of a <a href="#stack-switching-instructions"><code>resume</code> through a supertype signature</a>.</p>
+<p>There is no <code>ref.cast</code> (or <code>ref.test</code>/<code>br_on_cast</code>) to a continuation type, so <code>as</code> with a continuation target is an error. The ascription <code>(val : &amp;k)</code> states a supertype instead, and emits nothing; its use is pinning the type immediate of a <a href="#stack-switching-instructions"><code>resume</code> through a supertype signature</a>.</p>
 <p>A bare function name used as a value, <code>f</code> rather than the call <code>f(args)</code>, is <code>ref.func $f</code>: it produces a reference to the function. This works in a global initializer and anywhere a <code>&amp;func</code> reference is expected (for example the callee of an <a href="#indirect-calls">indirect call</a>).</p>
 <p>These casts can also chain through a forced intermediate, written as a single <code>as</code>:</p>
 <ul>
@@ -4372,7 +4378,7 @@ that can be dropped.</p>
 </tbody>
 </table>
 </div>
-<p>The struct type of <code>val.field</code> is the type of <code>val</code>, where <code>field</code> is looked up by name. A subtype may name an inherited field differently from its supertype, so converting a <code>struct.get</code> or <code>struct.set</code> whose operand has such a subtype ascribes it the instruction’s type, <code>(val : &amp;?t).field</code>, which keeps the field the instruction names.</p>
+<p>The struct type of <code>val.field</code> is the type of <code>val</code>, where <code>field</code> is looked up by name. A field has one name in all the subtypes of a type: converting a module whose subtype names an inherited field differently gives the field its supertype’s name.</p>
 <p>A packed (<code>i8</code>/<code>i16</code>) struct field or array element read sign- or zero-extends to <code>i32</code> via the <code>as i32_s</code>/<code>as i32_u</code> cast, as shown above (<code>struct.get_s</code>/<code>_u</code>, <code>array.get_s</code>/<code>_u</code>). Widening straight to <code>i64</code> (<code>val.field as i64_s</code> or <code>arr[idx] as i64_u</code>) emits the packed read followed by <code>i64.extend_i32_s</code>/<code>_u</code>.</p>
 <h2 id="simd-vector-instructions"><a class="header" href="#simd-vector-instructions">SIMD (Vector) Instructions</a></h2>
 <p><code>v128</code> vector operations are written as method intrinsics with the lane shape baked into the name. The Wax name is the WebAssembly mnemonic with the leading shape moved to the end: <code>i32x4.add</code> becomes <code>add_i32x4</code>, <code>f32x4.sqrt</code> becomes <code>sqrt_f32x4</code>, and the whole-vector <code>v128.and</code> becomes <code>and_v128</code>. Signed/unsigned variants keep the <code>_s</code>/<code>_u</code> (<code>min_s_i8x16</code>, <code>extract_lane_u_i8x16</code>). The constant lane immediates of the value-receiver operations (lane indices, shuffle indices) come first in the argument list, before any remaining stack operands; the lane index of a memory lane access is instead the labelled <code>lane:</code> argument (see the loads and stores below).</p>
@@ -4615,7 +4621,7 @@ m.<span class="hljs-title">load32</span>(p, align: <span class="hljs-number">1</
 <p>Both <code>try</code> forms compile to WebAssembly’s <code>try_table</code> instruction (the current standard): the bracket form is the raw instruction (each clause branches to a label), and the braced structured form adds one block per arm around it — each catch clause branches to its arm’s block, the arm bodies are the trailing code between the block ends (so an arm’s completion falls into the next arm), and the body’s completion escapes past all arms with a single branch carrying the try’s value. The decompiler recovers the structured form from exactly that ladder shape (a label on the try is the join block), falling back to the bracket form for any other use of <code>try_table</code>. <code>try_legacy</code> compiles to the older <code>try</code>/<code>catch</code> instructions (deprecated but still supported for compatibility), and legacy-instruction modules decompile to it.</p>
 <h2 id="stack-switching-instructions"><a class="header" href="#stack-switching-instructions">Stack Switching Instructions</a></h2>
 <p>These correspond to the WebAssembly <a href="https://github.com/WebAssembly/stack-switching">stack-switching proposal</a>. A continuation type is declared with <code>type k = cont ft;</code> (see <a href="#types-1">Types</a>); <code>&lt;k&gt;</code> and <code>&lt;tag&gt;</code> below are the names of a continuation type and a tag respectively.</p>
-<p>The resume family and <code>switch</code> are methods on the continuation reference <code>c</code>; <code>cont.new</code> and <code>cont.bind</code> are the <code>T::new</code> / <code>T::bind</code> constructors of the declared continuation type (the <code>T::</code> namespace constructs a <code>&amp;T</code>). The type immediates are not written: the <code>$k</code> of <code>resume</code>/<code>resume_throw</code>/<code>resume_throw_ref</code>/<code>switch</code>, and the <em>source</em> type of <code>bind</code>, are inferred from the static type of the continuation expression, exactly as <code>call_ref</code>’s type immediate comes from the callee’s — so the receiver must have a <em>declared</em> continuation type (an abstract <code>&amp;cont</code> is rejected; a cast can never narrow a continuation, so give the value its precise type where it is introduced). An identity/upcast ascription <code>(c as &amp;k0).resume(x)</code> selects the supertype’s immediate (<code>resume $k0</code>) and emits no instruction; decompilation inserts exactly this ascription when an instruction’s type immediate is a strict supertype of its continuation operand’s own type, so the immediate survives the round trip.</p>
+<p>The resume family and <code>switch</code> are methods on the continuation reference <code>c</code>; <code>cont.new</code> and <code>cont.bind</code> are the <code>T::new</code> / <code>T::bind</code> constructors of the declared continuation type (the <code>T::</code> namespace constructs a <code>&amp;T</code>). The type immediates are not written: the <code>$k</code> of <code>resume</code>/<code>resume_throw</code>/<code>resume_throw_ref</code>/<code>switch</code>, and the <em>source</em> type of <code>bind</code>, are inferred from the static type of the continuation expression, exactly as <code>call_ref</code>’s type immediate comes from the callee’s — so the receiver must have a <em>declared</em> continuation type (an abstract <code>&amp;cont</code> is rejected; a cast can never narrow a continuation, so give the value its precise type where it is introduced). An identity/upcast ascription <code>(c : &amp;k0).resume(x)</code> selects the supertype’s immediate (<code>resume $k0</code>) and emits no instruction; decompilation inserts exactly this ascription when an instruction’s type immediate is a strict supertype of its continuation operand’s own type, so the immediate survives the round trip.</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -5332,8 +5338,17 @@ used as a flag, which only holds 0 or 1, from any other value. Wax-only.</p>
 on its result: an arithmetic identity (<code>x + 0</code>, <code>x * 1</code>, <code>x &lt;&lt; 0</code>, …),
 an absorbing operand (<code>x * 0</code>, <code>x &amp; 0</code>), two identical operands
 (<code>x - x</code>, <code>x ^ x</code>), a self-assignment (<code>x = x</code>), or a cast to a type
-the operand already has. <strong>Hidden by default</strong> (these are common in
+the operand already has (on Wax input, a reference cast is reported
+as <code>upcast</code> instead). <strong>Hidden by default</strong> (these are common in
 generated code); enable with <code>-W redundant=warning</code>.</p>
+</li>
+<li>
+<p><code>upcast</code> (group <code>redundant</code>): a reference cast <code>e as t</code> where <code>e</code>
+already has type <code>t</code> or a subtype of it. The cast always succeeds,
+yet still runs a check; the ascription <code>(e : t)</code> states the type
+without one, and is what the quick-fix <code>edit</code> writes. Shown by
+default. Wax-only: on Wasm input such a <code>ref.cast</code> is a
+<code>redundant-operation</code>.</p>
 </li>
 <li>
 <p><code>truncated-coverage</code>: path-sensitive validation gave up after too
@@ -5411,9 +5426,9 @@ when converting a Wasm module to Wax.</li>
 <li>Almost all of these lints apply to WebAssembly text/binary input as well
 as Wax: the Wasm validator runs the same checks, so <code>wax check foo.wat</code>
 reports them. (The exceptions are <code>precedence</code>, <code>arm-fallthrough</code>,
-<code>call-order</code> and <code>bitwise-condition</code>, which are about Wax syntax and so
-Wax-only, and <code>eager-select</code>, whose Wasm side covers only a folded
-<code>select</code>.) On Wasm input <code>unused-result</code> covers discarding a constant or
+<code>call-order</code>, <code>bitwise-condition</code> and <code>upcast</code>, which are about Wax
+syntax and so Wax-only, and <code>eager-select</code>, whose Wasm side covers only
+a folded <code>select</code>.) On Wasm input <code>unused-result</code> covers discarding a constant or
 a pure <code>local.get</code>/<code>global.get</code> read; for <code>unused-label</code> a numeric <code>br N</code>
 counts as a use of the label <code>N</code> levels out; <code>cast-always-fails</code> and
 <code>redundant-operation</code> reason about <code>ref.cast</code>/<code>ref.test</code> and constant

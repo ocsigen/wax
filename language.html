@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-45be5f3d.js";
+            window.path_to_searchindex_js = "searchindex-cd6e2c46.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-15e75985.js"></script>
@@ -567,8 +567,9 @@ to 0 and is in range, so both forms give 0.</p>
 It compiles to nothing. Use it to pin a literal’s width or to widen a
 reference without the runtime machinery of a cast; where <code>as</code> would insert an
 instruction (or a runtime <code>ref.cast</code>), an ascription that does not hold is a
-compile-time error instead. (A continuation type is the exception: there <code>as</code>
-also compiles to nothing; see <a href="#stack-switching">stack switching</a>.)</p>
+compile-time error instead. A reference cast with <code>as</code> to a type the value
+already has, or to a supertype of it, still runs a check; the
+<a href="cli.html#warnings"><code>upcast</code></a> warning suggests the ascription instead.</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">let</span> x = (<span class="hljs-number">1</span> : <span class="hljs-type">i64</span>);        <span class="hljs-comment">// pin the literal's width</span>
 (<span class="hljs-title">make_point</span>() : &amp;?<span class="hljs-type">any</span>);   <span class="hljs-comment">// widen the reference, no instruction</span></span></pre>
 
@@ -1105,7 +1106,8 @@ and inhabited only by <code>null</code>: <code>none</code> under <code>any</code
 <a href="correspondence/types.html#heap-types">Types → Heap Types</a> for how each maps to
 WebAssembly.</p>
 <h3 id="null"><a class="header" href="#null">Null</a></h3>
-<pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-literal">null</span>            <span class="hljs-comment">// Null reference (requires type context)</span></span></pre>
+<pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-literal">null</span>            <span class="hljs-comment">// Null reference (requires type context)</span>
+(<span class="hljs-literal">null</span> : &amp;?<span class="hljs-type">t</span>)    <span class="hljs-comment">// Null reference of type &amp;?t, where the context does not give it</span></span></pre>
 
 <h3 id="null-check"><a class="header" href="#null-check">Null Check</a></h3>
 <pre class="wax-highlight"><span class="hljs wax-code">!ref            <span class="hljs-comment">// True if ref is null</span>
@@ -1223,8 +1225,10 @@ each name is in scope for the others:</p>
 
 <h3 id="subtyping"><a class="header" href="#subtyping">Subtyping</a></h3>
 <p><code>type sub : super</code> declares <code>sub</code> as a subtype of <code>super</code>: it repeats the
-supertype’s fields in order and may add more, and a <code>&amp;sub</code> is accepted wherever
-a <code>&amp;super</code> is expected. Types are <em>final</em> by default; a type must be declared
+supertype’s fields in order, with the same names, and may add more, and a
+<code>&amp;sub</code> is accepted wherever a <code>&amp;super</code> is expected. A field has one name in all
+the subtypes of a type, so <code>s.kind</code> names the same field whatever the type of
+<code>s</code> in the hierarchy. Types are <em>final</em> by default; a type must be declared
 <code>open</code> to be extended.</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">type</span> <span class="hljs-type">shape</span> = <span class="hljs-keyword">open</span> { kind: <span class="hljs-type">i32</span> };
 <span class="hljs-keyword">type</span> <span class="hljs-type">circle</span> : shape = { kind: <span class="hljs-type">i32</span>, radius: <span class="hljs-type">f64</span> };
@@ -1239,9 +1243,12 @@ just its delta:</p>
 <span class="hljs-keyword">type</span> <span class="hljs-type">circle</span> : shape = { .., radius: <span class="hljs-type">f64</span> };</span></pre>
 
 <p><code>..</code> must come first and appear once, and only where there is a supertype to
-inherit from. An inherited field that is <em>renamed</em> or whose type is <em>refined</em>
-(a covariant subtype) is no longer a verbatim copy, so it must be written out
-explicitly rather than covered by <code>..</code>.</p>
+inherit from. An inherited field whose type is <em>refined</em> (a covariant subtype)
+is no longer a verbatim copy, so it must be written out explicitly rather than
+covered by <code>..</code>.</p>
+<p>WebAssembly lets a subtype name an inherited field differently. Converting
+such a module to Wax gives the field its supertype’s name, and renames a field
+of the subtype’s own whose name then clashes; only the names change.</p>
 <h2 id="exact-references-and-descriptors"><a class="header" href="#exact-references-and-descriptors">Exact References and Descriptors</a></h2>
 <p>The <a href="https://github.com/WebAssembly/custom-descriptors">custom-descriptors proposal</a>
 adds two related features, enabled together with <code>-X custom-descriptors</code> (off by
@@ -1580,13 +1587,12 @@ leading arguments away, yielding a <code>&amp;T</code>; its source type, like th
 immediate of the resume methods, is inferred from the continuation operand’s
 static type — the call_ref model, so the receiver must have a <em>declared</em>
 continuation type.</p>
-<p>Continuations carry no runtime type information, so <code>as</code> with a continuation
-target is a <em>compile-time ascription</em>, not a cast: it is accepted exactly when
-it is a provable no-op — the operand’s type is already a subtype of the target
-(<code>(c as &amp;k0).resume(x)</code> resumes through the supertype signature, selecting the
-<code>resume $k0</code> immediate), a <code>null</code> literal with a nullable target, or dead code
-the ascription pins — and it compiles to no instruction. The ascription form
-<code>(c : &amp;k0)</code> is accepted in the same cases and means the same. A <code>&amp;cont</code> can never
+<p>Continuations carry no runtime type information, so a continuation is never
+cast: <code>as</code> with a continuation target is an error. An
+<a href="#type-ascription">ascription</a> gives one a supertype instead:
+<code>(c : &amp;k0).resume(x)</code> resumes through the supertype signature, selecting the
+<code>resume $k0</code> immediate, and compiles to no instruction. A typed null is written
+the same way, <code>(null : &amp;?k0)</code>. A <code>&amp;cont</code> can never
 be <em>narrowed</em>: an abstract reference cannot be resumed, and no cast can fix it,
 so give the value its precise type where it is introduced (a parameter, local
 or block-result annotation). <code>is</code> and <code>br_on_cast</code> reject continuation targets

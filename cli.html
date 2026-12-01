@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-45be5f3d.js";
+            window.path_to_searchindex_js = "searchindex-cd6e2c46.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-15e75985.js"></script>
@@ -482,8 +482,17 @@ used as a flag, which only holds 0 or 1, from any other value. Wax-only.</p>
 on its result: an arithmetic identity (<code>x + 0</code>, <code>x * 1</code>, <code>x &lt;&lt; 0</code>, …),
 an absorbing operand (<code>x * 0</code>, <code>x &amp; 0</code>), two identical operands
 (<code>x - x</code>, <code>x ^ x</code>), a self-assignment (<code>x = x</code>), or a cast to a type
-the operand already has. <strong>Hidden by default</strong> (these are common in
+the operand already has (on Wax input, a reference cast is reported
+as <code>upcast</code> instead). <strong>Hidden by default</strong> (these are common in
 generated code); enable with <code>-W redundant=warning</code>.</p>
+</li>
+<li>
+<p><code>upcast</code> (group <code>redundant</code>): a reference cast <code>e as t</code> where <code>e</code>
+already has type <code>t</code> or a subtype of it. The cast always succeeds,
+yet still runs a check; the ascription <code>(e : t)</code> states the type
+without one, and is what the quick-fix <code>edit</code> writes. Shown by
+default. Wax-only: on Wasm input such a <code>ref.cast</code> is a
+<code>redundant-operation</code>.</p>
 </li>
 <li>
 <p><code>truncated-coverage</code>: path-sensitive validation gave up after too
@@ -561,9 +570,9 @@ when converting a Wasm module to Wax.</li>
 <li>Almost all of these lints apply to WebAssembly text/binary input as well
 as Wax: the Wasm validator runs the same checks, so <code>wax check foo.wat</code>
 reports them. (The exceptions are <code>precedence</code>, <code>arm-fallthrough</code>,
-<code>call-order</code> and <code>bitwise-condition</code>, which are about Wax syntax and so
-Wax-only, and <code>eager-select</code>, whose Wasm side covers only a folded
-<code>select</code>.) On Wasm input <code>unused-result</code> covers discarding a constant or
+<code>call-order</code>, <code>bitwise-condition</code> and <code>upcast</code>, which are about Wax
+syntax and so Wax-only, and <code>eager-select</code>, whose Wasm side covers only
+a folded <code>select</code>.) On Wasm input <code>unused-result</code> covers discarding a constant or
 a pure <code>local.get</code>/<code>global.get</code> read; for <code>unused-label</code> a numeric <code>br N</code>
 counts as a use of the label <code>N</code> levels out; <code>cast-always-fails</code> and
 <code>redundant-operation</code> reason about <code>ref.cast</code>/<code>ref.test</code> and constant
