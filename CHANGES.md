@@ -33,6 +33,9 @@ grammar keeps none, and both are versioned independently of the toolchain.
 
 ### Diagnostics
 
+- A conversion missing its signedness, such as `x as f64` on an `i32`, now
+  gets a hint suggesting the signed and unsigned forms, here `as f64_s` and
+  `as f64_u` (#16).
 - A type mismatch among several values checked together, such as the results
   of a tail call against the function's, now says which value it is about
   ("Value 1 of this expression has type …"), so two identical mismatches are
@@ -137,6 +140,14 @@ grammar keeps none, and both are versioned independently of the toolchain.
   `(and (not $a) (not $b))` after definitions under `$a` and under `$b`, or an
   `(@else …)` branch following an `(@if $c …)` with no else, was typed against
   the other branches' definitions.
+
+### Documentation
+
+- The language guide now explains the `_s` and `_u` conversion suffixes, and
+  that converting a float to an integer saturates unless the cast ends in
+  `_strict` (#16).
+- The Wasm correspondence table gave `as i32_s` for `i32.trunc_f32_s`; the
+  right spelling is `as i32_s_strict`, since `as i32_s` saturates.
 
 ## 0.3.0
 

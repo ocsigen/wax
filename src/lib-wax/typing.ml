@@ -1173,8 +1173,29 @@ module Error = struct
               supertype, does not fit where it goes in every one, so it has no \
               single WebAssembly form.")
 
-  let invalid_cast context ~location ty' =
-    report context ~location
+  let invalid_cast ?signedness context ~location ty' =
+    let hint =
+      Option.map
+        (fun (kind, t) ->
+          let spell suffix = kw ("as " ^ t ^ suffix) in
+          match kind with
+          | `Convert ->
+              text "Write" ++ spell "_s" ++ text "if the integer is signed, or"
+              ++ spell "_u" ++ text "if it is unsigned."
+          | `Trunc ->
+              text "Write" ++ spell "_s" ++ text "for a signed result, or"
+              ++ spell "_u" ++ text "for an unsigned one. Both saturate when"
+              ++ text "the float is out of range; add" ++ kw "_strict"
+              ++ text "to trap instead."
+          | `Extend ->
+              text "Write" ++ spell "_s" ++ text "to sign-extend, or"
+              ++ spell "_u" ++ text "to zero-extend."
+          | `Zero_extend ->
+              text "An atomic load only zero-extends: write" ++ spell "_u"
+              ^^ text ".")
+        signedness
+    in
+    report ?hint context ~location
       (text "This value of type" ++ typ ty'
       ++ text "cannot be cast to the target type.")
 
@@ -2541,6 +2562,22 @@ let cast ctx ty ty' =
   | Valtype { internal = Alias _; _ }, _ -> .
   (* An unknown alias, already reported. *)
   | _, Alias _ -> true
+
+(* The signed spelling a plain numeric cast [e as t] that [cast] rejected
+   lacks, for its error's hint: a conversion between integer and float, or a
+   widening of an [i32] or a packed value, lowers to a signed or an unsigned
+   instruction, so it is written [as t_s] or [as t_u]. Each suggestion is one
+   [signed_cast] accepts. Pure, unlike [cast] and [signed_cast]: it only reads
+   the operand's cell. *)
+let missing_signedness ctx ty ty' =
+  match (Cell.get ty, unalias ctx.type_context ty') with
+  | (Int | Valtype { internal = I32 | I64; _ }), F32 -> Some (`Convert, "f32")
+  | (Int | Valtype { internal = I32 | I64; _ }), F64 -> Some (`Convert, "f64")
+  | (Float | Valtype { internal = F32 | F64; _ }), I32 -> Some (`Trunc, "i32")
+  | (Float | Valtype { internal = F32 | F64; _ }), I64 -> Some (`Trunc, "i64")
+  | (Int8 | Int16), I32 -> Some (`Extend, "i32")
+  | (Int8 | Int16 | Valtype { internal = I32; _ }), I64 -> Some (`Extend, "i64")
+  | _ -> None
 
 let signed_cast ctx ty ty' =
   let ity = Cell.get ty in
@@ -7379,7 +7416,16 @@ and type_cast ctx i =
         | Some t ->
             if cast ctx ty' t then false
             else begin
-              Error.invalid_cast ctx.diagnostics ~location:(snd i'.info) ty';
+              Error.invalid_cast
+                ?signedness:
+                  (match missing_signedness ctx ty' t with
+                  (* An atomic narrow load has no sign-extending form; see
+                     [atomic_signed_load] below. *)
+                  | Some (`Extend, t)
+                    when Option.is_some (atomic_narrow_load_width ctx i') ->
+                      Some (`Zero_extend, t)
+                  | s -> s)
+                ctx.diagnostics ~location:(snd i'.info) ty';
               true
             end
         | None -> (

@@ -16,6 +16,9 @@ A committed float cast to an integer with a plain cast (no signedness):
   1 │ fn f() { (1.0 + 2.0) as i32; }
     ·           ^^^^^^^^^
   2 │ 
+  Hint:
+    Write 'as i32_s' for a signed result, or 'as i32_u' for an unsigned one.
+    Both saturate when the float is out of range; add '_strict' to trap instead.
   [128]
 
 A committed integer cast to a float with a plain cast:
@@ -27,6 +30,8 @@ A committed integer cast to a float with a plain cast:
   1 │ fn f() { (5 & 3) as f32; }
     ·           ^^^^^
   2 │ 
+  Hint:
+    Write 'as f32_s' if the integer is signed, or 'as f32_u' if it is unsigned.
   [128]
 
 A signedness on a float-to-float cast is meaningless:
@@ -59,3 +64,50 @@ other family all still compile.
 
   $ printf 'fn f(x: f64, y: i32) -> i32 {\n    (x as f32 as i32_s) + (y as f32_s as i32_s) + (5 as f32 as i32_s);\n}\n' > ok.wax
   $ wax check ok.wax
+
+A widening to i64 of an i32, or to i32 of a packed field, also needs a
+signedness, and the hint names it. Through an alias, the hint names the type the
+alias stands for (#16):
+
+  $ cat > widen.wax <<'WAX'
+  > type s = { b: i8 };
+  > type real = f64;
+  > fn f(s: &s, x: i32) { _ = x as i64; _ = s.b as i32; _ = x as real; }
+  > WAX
+  $ wax check widen.wax
+  Error: This value of type 'i32' cannot be cast to the target type.
+   ──➤  widen.wax:3:27
+  1 │ type s = { b: i8 };
+  2 │ type real = f64;
+  3 │ fn f(s: &s, x: i32) { _ = x as i64; _ = s.b as i32; _ = x as real; }
+    ·                           ^
+  4 │ 
+  Hint: Write 'as i64_s' to sign-extend, or 'as i64_u' to zero-extend.
+  Error: This value of type 'i8' cannot be cast to the target type.
+   ──➤  widen.wax:3:41
+  1 │ type s = { b: i8 };
+  2 │ type real = f64;
+  3 │ fn f(s: &s, x: i32) { _ = x as i64; _ = s.b as i32; _ = x as real; }
+    ·                                         ^^^
+  4 │ 
+  Hint: Write 'as i32_s' to sign-extend, or 'as i32_u' to zero-extend.
+  Error: This value of type 'i32' cannot be cast to the target type.
+   ──➤  widen.wax:3:57
+  1 │ type s = { b: i8 };
+  2 │ type real = f64;
+  3 │ fn f(s: &s, x: i32) { _ = x as i64; _ = s.b as i32; _ = x as real; }
+    ·                                                         ^
+  4 │ 
+  Hint:
+    Write 'as f64_s' if the integer is signed, or 'as f64_u' if it is unsigned.
+  [128]
+
+An atomic narrow load only zero-extends, so its hint names the unsigned form
+alone:
+
+  $ cat > atomic.wax <<'WAX'
+  > memory m: i32 [1, 1] shared;
+  > fn f(p: i32) { _ = m.atomic_load8(p) as i32; }
+  > WAX
+  $ wax check atomic.wax 2>&1 | grep '^Hint'
+  Hint: An atomic load only zero-extends: write 'as i32_u'.

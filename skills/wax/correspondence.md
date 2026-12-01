@@ -287,8 +287,12 @@ bound with a multi-value `let`).
 | `i32.wrap_i64` | `val as i32` |
 | `i64.extend_i32_s` | `val as i64_s` |
 | `i64.extend_i32_u` | `val as i64_u` |
-| `i32.trunc_f32_s` | `val as i32_s` |
+| `i32.trunc_sat_f32_s` | `val as i32_s` |
+| `i32.trunc_sat_f32_u` | `val as i32_u` |
+| `i32.trunc_f32_s` | `val as i32_s_strict` |
+| `i32.trunc_f32_u` | `val as i32_u_strict` |
 | `f32.convert_i32_s` | `val as f32_s` |
+| `f32.convert_i32_u` | `val as f32_u` |
 | `f32.demote_f64` | `val as f32` |
 | `f64.promote_f32` | `val as f64` |
 | `i32.reinterpret_f32` | `val.to_bits()` |
