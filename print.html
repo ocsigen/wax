@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-fe2060f2.js";
+            window.path_to_searchindex_js = "searchindex-8eee33e0.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-15e75985.js"></script>
@@ -1550,19 +1550,35 @@ x &lt;=u y     <span class="hljs-comment">// Less or equal unsigned</span>
 
 <p>On reference operands (any subtype of <code>&amp;eq</code>), <code>==</code> and <code>!=</code> are reference
 identity, not a numeric comparison.</p>
+<h3 id="logical"><a class="header" href="#logical">Logical</a></h3>
+<pre class="wax-highlight"><span class="hljs wax-code">a &amp;&amp; b      <span class="hljs-comment">// And: evaluates b only when a is true</span>
+a || b      <span class="hljs-comment">// Or: evaluates b only when a is false</span></span></pre>
+
+<p>The operands are <code>i32</code> conditions, true when non-zero, as for <code>if</code>. Unlike
+<code>&amp;</code> and <code>|</code>, which compare bits, <code>&amp;&amp;</code> and <code>||</code> look at whole values: for
+<code>x = 1</code> and <code>y = 2</code>, <code>x &amp; y</code> is <code>0</code> but <code>x &amp;&amp; y</code> is true.</p>
+<p>The result is an <code>i32</code>: <code>a &amp;&amp; b</code> is <code>0</code> when <code>a</code> is <code>0</code>, and <code>b</code> otherwise;
+<code>a || b</code> is <code>1</code> when <code>a</code> is non-zero, and <code>b</code> otherwise. So <code>2 &amp;&amp; 3</code> is <code>3</code>,
+not <code>1</code>. WebAssembly has no instruction for either: <code>a &amp;&amp; b</code> compiles to the
+same code as <code>if a { b } else { 0 }</code>, and <code>a || b</code> to that of
+<code>if a { 1 } else { b }</code>. The decompiler shows such an <code>if</code> as <code>&amp;&amp;</code> or <code>||</code>,
+unless <code>b</code> is a constant.</p>
 <h3 id="unary-operations"><a class="header" href="#unary-operations">Unary Operations</a></h3>
 <pre class="wax-highlight"><span class="hljs wax-code">-x          <span class="hljs-comment">// Negate</span>
 +x          <span class="hljs-comment">// Positive (no-op for integers)</span>
-!x          <span class="hljs-comment">// Logical not / is_null for references</span></span></pre>
+!x          <span class="hljs-comment">// Logical not / is_null for references</span>
+~x          <span class="hljs-comment">// Bitwise complement (integers)</span></span></pre>
 
 <p>Unlike Rust, <code>!</code> on an integer is <em>logical</em> not, not bitwise complement: it
 yields <code>1</code> for <code>0</code> and <code>0</code> for any non-zero value (Wasm’s <code>eqz</code>), so <code>!5</code> is
-<code>0</code>, not <code>-6</code>. For a bitwise complement, write <code>x ^ -1</code>.</p>
+<code>0</code>, not <code>-6</code>. For a bitwise complement, write <code>~x</code>, as in C: <code>~5</code> is <code>-6</code>.
+WebAssembly has no complement instruction, so <code>~x</code> compiles to <code>x ^ -1</code>, and
+the decompiler shows <code>x ^ -1</code> as <code>~x</code>.</p>
 <h3 id="operator-precedence"><a class="header" href="#operator-precedence">Operator Precedence</a></h3>
 <p>Operators are listed below from highest precedence (binds tightest) to lowest.
 The ordering follows <strong>Rust’s</strong> for every operator the two share (Wax adds
-<code>? :</code>, which Rust lacks, just above assignment; it has no short-circuit <code>&amp;&amp;</code>/<code>||</code>:
-<code>&amp;</code>/<code>|</code> are bitwise). Two mixes are worth committing to memory:</p>
+<code>? :</code>, which Rust lacks, just above assignment). Two mixes are worth committing
+to memory:</p>
 <ul>
 <li><code>&amp;</code>, <code>^</code>, <code>|</code> bind <strong>tighter</strong> than the comparison operators, so <code>a &amp; b == c</code>
 parses as <code>(a &amp; b) == c</code>. Rust agrees; C is the opposite: there it means
@@ -1577,7 +1593,7 @@ parses as <code>(a &amp; b) == c</code>. Rust agrees; C is the opposite: there i
 </thead>
 <tbody>
 <tr><td>highest</td><td><code>.field</code>   <code>f(…)</code>   <code>[…]</code> (field, call, index)</td><td>left</td></tr>
-<tr><td></td><td><code>-x</code>   <code>+x</code>   <code>!x</code> (unary)</td><td>n/a</td></tr>
+<tr><td></td><td><code>-x</code>   <code>+x</code>   <code>!x</code>   <code>~x</code> (unary)</td><td>n/a</td></tr>
 <tr><td></td><td><code>as</code>   <code>is</code> (cast, test)</td><td>left</td></tr>
 <tr><td></td><td><code>*</code>   <code>/</code>   <code>/s</code>   <code>/u</code>   <code>%s</code>   <code>%u</code></td><td>left</td></tr>
 <tr><td></td><td><code>+</code>   <code>-</code></td><td>left</td></tr>
@@ -1586,6 +1602,8 @@ parses as <code>(a &amp; b) == c</code>. Rust agrees; C is the opposite: there i
 <tr><td></td><td><code>^</code></td><td>left</td></tr>
 <tr><td></td><td><code>|</code></td><td>left</td></tr>
 <tr><td></td><td><code>==</code>   <code>!=</code>   <code>&lt;</code>   <code>&gt;</code>   <code>&lt;=</code>   <code>&gt;=</code> (and <code>s</code>/<code>u</code> forms)</td><td>none</td></tr>
+<tr><td></td><td><code>&amp;&amp;</code></td><td>left</td></tr>
+<tr><td></td><td><code>||</code></td><td>left</td></tr>
 <tr><td></td><td><code>? :</code></td><td>right</td></tr>
 <tr><td>lowest</td><td><code>=</code>   <code>:=</code>   <code>+=</code> … (assignment)</td><td>right</td></tr>
 </tbody>
@@ -1959,7 +1977,7 @@ attribute rather than an expression prefix:</p>
 <span class="hljs-keyword">fn</span> <span class="hljs-title">init</span>() { <span class="hljs-comment">/* compiled early, never optimized */</span> }
 
 <span class="hljs-meta">#[priority = </span><span class="hljs-number">5</span><span class="hljs-meta">]</span> <span class="hljs-meta">#[optimization = </span><span class="hljs-number">10</span><span class="hljs-meta">]</span>
-<span class="hljs-keyword">fn</span> <span class="hljs-title">hot</span>(x: <span class="hljs-type">i32</span>) -&gt; <span class="hljs-type">i32</span> { x }</span></pre>
+<span class="hljs-keyword">fn</span> <span class="hljs-title">hot</span>(x: <span class="hljs-type">i32</span>) -&gt; <span class="hljs-type">i32</span> { x; }</span></pre>
 
 <p><code>#[priority = n]</code> says how soon to compile the function relative to the others, and
 is what makes the entry exist at all. The optimization priority is optional:
@@ -2226,6 +2244,18 @@ WebAssembly.</p>
 <pre class="wax-highlight"><span class="hljs wax-code">!ref            <span class="hljs-comment">// True if ref is null</span>
 ref!            <span class="hljs-comment">// Assert non-null (trap if null)</span></span></pre>
 
+<p>A field or element access takes a nullable reference as it is, with no <code>!</code>:
+<code>p.x</code>, <code>p.x = v</code>, <code>arr[i]</code>, <code>arr.length()</code> and the other array methods accept a
+<code>&amp;?point</code> or a <code>&amp;?bytes</code> directly. Like <code>ref!</code>, they trap if the reference is
+null, so the type <code>&amp;?T</code> does not protect you from a null access. To handle
+null without trapping, test for it first:</p>
+<pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">type</span> <span class="hljs-type">point</span> = { x: <span class="hljs-type">i32</span>, y: <span class="hljs-type">i32</span> };
+
+<span class="hljs-keyword">fn</span> <span class="hljs-title">get_x</span>(p: &amp;?<span class="hljs-type">point</span>) -&gt; <span class="hljs-type">i32</span> {
+    <span class="hljs-keyword">if</span> !p { <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>; }
+    p.<span class="hljs-variable">x</span>;
+}</span></pre>
+
 <h3 id="type-testing-and-casting"><a class="header" href="#type-testing-and-casting">Type Testing and Casting</a></h3>
 <pre class="wax-highlight"><span class="hljs wax-code">val <span class="hljs-keyword">is</span> &amp;<span class="hljs-type">type</span>    <span class="hljs-comment">// Test if val is of type (returns i32)</span>
 val <span class="hljs-keyword">as</span> &amp;<span class="hljs-type">type</span>    <span class="hljs-comment">// Cast val to type (trap on failure)</span></span></pre>
@@ -2294,6 +2324,8 @@ p.<span class="hljs-variable">x</span> = <span class="hljs-number">42</span>;   
 explicit <code>as i32_s</code> (sign-extend) or <code>as i32_u</code> (zero-extend) cast; there is no
 implicit widening. Storing to a packed field needs no cast, as the value is
 truncated to the field width.</p>
+<p><code>p</code> may be a nullable reference (<code>&amp;?point</code>): the access then traps if <code>p</code> is
+null (see <a href="#null-check">Null Check</a>).</p>
 <h2 id="arrays"><a class="header" href="#arrays">Arrays</a></h2>
 <h3 id="definition-2"><a class="header" href="#definition-2">Definition</a></h3>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">type</span> <span class="hljs-type">bytes</span> = [<span class="hljs-type">i8</span>];
@@ -2325,6 +2357,8 @@ arr.<span class="hljs-title">init</span>(seg, idx, src_idx, count)    <span clas
 <p>An element may be a packed storage type (<code>i8</code> or <code>i16</code>), like <code>bytes</code> above.
 As with a <a href="#field-access">packed struct field</a>, reading one needs an explicit
 <code>as i32_s</code>/<code>as i32_u</code> cast, while storing needs none.</p>
+<p>As with struct fields, <code>arr</code> may be a nullable reference (<code>&amp;?bytes</code>), and every
+access and method above traps if it is null (see <a href="#null-check">Null Check</a>).</p>
 <h2 id="recursive-and-subtyped-types"><a class="header" href="#recursive-and-subtyped-types">Recursive and Subtyped Types</a></h2>
 <p>Struct and array types can refer to one another, form subtype hierarchies, and
 be left open for extension: the WebAssembly GC type features.</p>
@@ -2940,7 +2974,8 @@ _ = e;                    <span class="hljs-comment">// evaluate and discard</sp
 <pre class="wax-highlight"><span class="hljs wax-code">+  -  *  /  /s  /u  %s  %u       <span class="hljs-comment">// arithmetic (/ is float division)</span>
 &amp;  |  ^  &lt;&lt;  &gt;&gt;s  &gt;&gt;u            <span class="hljs-comment">// bitwise</span>
 ==  !=  &lt;  &lt;s  &lt;u  &lt;=  &lt;=s  ...  <span class="hljs-comment">// comparison (== / != on refs is identity)</span>
--x   !x                         <span class="hljs-comment">// negate / logical not (eqz)</span></span></pre>
+&amp;&amp;  ||                           <span class="hljs-comment">// logical and / or (evaluate the right side only if needed)</span>
+-x   !x   ~x                    <span class="hljs-comment">// negate / logical not (eqz) / complement</span></span></pre>
 
 <h2 id="type-operations"><a class="header" href="#type-operations">Type operations</a></h2>
 <pre class="wax-highlight"><span class="hljs wax-code">e <span class="hljs-keyword">as</span> t          <span class="hljs-comment">// cast or convert (as i32_s / as i32_u for signedness)</span>
@@ -3739,9 +3774,9 @@ it, so a call can be hinted too.</p>
 <h3 id="wax-28"><a class="header" href="#wax-28">Wax</a></h3>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">type</span> <span class="hljs-type">shape_fn</span> = <span class="hljs-keyword">fn</span>(<span class="hljs-type">i32</span>) -&gt; <span class="hljs-type">i32</span>;
 
-<span class="hljs-keyword">fn</span> <span class="hljs-title">draw_rect</span>(x: <span class="hljs-type">i32</span>) -&gt; <span class="hljs-type">i32</span> { x }
+<span class="hljs-keyword">fn</span> <span class="hljs-title">draw_rect</span>(x: <span class="hljs-type">i32</span>) -&gt; <span class="hljs-type">i32</span> { x; }
 
-<span class="hljs-keyword">fn</span> <span class="hljs-title">draw_circle</span>(x: <span class="hljs-type">i32</span>) -&gt; <span class="hljs-type">i32</span> { <span class="hljs-number">0</span> - x }
+<span class="hljs-keyword">fn</span> <span class="hljs-title">draw_circle</span>(x: <span class="hljs-type">i32</span>) -&gt; <span class="hljs-type">i32</span> { <span class="hljs-number">0</span> - x; }
 
 <span class="hljs-meta">#[export = </span><span class="hljs-string">"render"</span><span class="hljs-meta">]</span>
 <span class="hljs-keyword">fn</span> <span class="hljs-title">render</span>(shape: &amp;?<span class="hljs-type">shape_fn</span>, n: <span class="hljs-type">i32</span>) -&gt; <span class="hljs-type">i32</span> {
@@ -3752,12 +3787,12 @@ it, so a call can be hinted too.</p>
         n = n - <span class="hljs-number">1</span>;
         <span class="hljs-meta">#[likely]</span> <span class="hljs-keyword">br_if</span> <span class="hljs-symbol">'l</span> n;
     }
-    total
+    total;
 }
 
 <span class="hljs-meta">#[export = </span><span class="hljs-string">"cold"</span><span class="hljs-meta">]</span>
 <span class="hljs-keyword">fn</span> <span class="hljs-title">cold</span>(x: <span class="hljs-type">i32</span>) -&gt; <span class="hljs-type">i32</span> {
-    <span class="hljs-meta">#[never_opt]</span> <span class="hljs-title">draw_rect</span>(x)
+    <span class="hljs-meta">#[never_opt]</span> <span class="hljs-title">draw_rect</span>(x);
 }</span></pre>
 
 <h2 id="simd"><a class="header" href="#simd">SIMD</a></h2>
@@ -4025,6 +4060,7 @@ than tab/newline/carriage return); otherwise it stays an
 <tr><td><code>i32.and</code> / <code>i64.and</code></td><td><code>&amp;</code></td></tr>
 <tr><td><code>i32.or</code> / <code>i64.or</code></td><td><code>|</code></td></tr>
 <tr><td><code>i32.xor</code> / <code>i64.xor</code></td><td><code>^</code></td></tr>
+<tr><td><code>i32.xor</code> / <code>i64.xor</code> with <code>-1</code> as second operand</td><td><code>~x</code> (bitwise complement)</td></tr>
 <tr><td><code>i32.shl</code> / <code>i64.shl</code></td><td><code>&lt;&lt;</code></td></tr>
 <tr><td><code>i32.shr_s</code> / <code>i64.shr_s</code></td><td><code>&gt;&gt;s</code></td></tr>
 <tr><td><code>i32.shr_u</code> / <code>i64.shr_u</code></td><td><code>&gt;&gt;u</code></td></tr>
@@ -4171,6 +4207,8 @@ operator with <code>x</code> as its <em>left</em> operand) and reconstructs the 
 <tr><td><code>loop { if c { block 'l {...}; step; br } }</code></td><td><code>'l: while c : (step) { ... }</code> (continue-expression)</td></tr>
 <tr><td><code>loop</code> + trailing back-<code>br_if</code> idiom</td><td><code>loop { ... br_if 'l cond; }</code> (kept as a plain loop)</td></tr>
 <tr><td><code>if ... else ...</code></td><td><code>if cond { ... } else { ... }</code></td></tr>
+<tr><td><code>if (result i32) a (then b) (else (i32.const 0))</code></td><td><code>a &amp;&amp; b</code></td></tr>
+<tr><td><code>if (result i32) a (then (i32.const 1)) (else b)</code></td><td><code>a || b</code></td></tr>
 <tr><td><code>br $l</code></td><td><code>br 'l</code></td></tr>
 <tr><td><code>br_if $l</code></td><td><code>br_if 'l cond</code>, or <code>br_if 'l (val, cond)</code> with a value</td></tr>
 <tr><td><code>br_table $l* $ld</code></td><td><code>br_table ['l1, 'l2, else 'ld] val</code></td></tr>
@@ -4608,10 +4646,10 @@ m.<span class="hljs-title">load32</span>(p, align: <span class="hljs-number">1</
 <tbody>
 <tr><td><code>throw $tag</code></td><td><code>throw tag()</code> (no payload), <code>throw tag(x)</code> (one), <code>throw tag(x, y)</code> (several)</td></tr>
 <tr><td><code>throw_ref</code></td><td><code>throw_ref</code></td></tr>
-<tr><td><code>try_table ... catch $tag $l ...</code></td><td><code>try { ... } catch [ tag -&gt; 'l, ... ]</code></td></tr>
-<tr><td><code>try_table ... catch_ref $tag $l ...</code></td><td><code>try { ... } catch [ tag &amp; -&gt; 'l, ... ]</code></td></tr>
-<tr><td><code>try_table ... catch_all $l ...</code></td><td><code>try { ... } catch [ _ -&gt; 'l, ... ]</code></td></tr>
-<tr><td><code>try_table ... catch_all_ref $l ...</code></td><td><code>try { ... } catch [ _ &amp; -&gt; 'l, ... ]</code></td></tr>
+<tr><td><code>try_table ... catch $tag $l ...</code></td><td><code>try { ... } catch [tag -&gt; 'l, ...]</code></td></tr>
+<tr><td><code>try_table ... catch_ref $tag $l ...</code></td><td><code>try { ... } catch [tag &amp; -&gt; 'l, ...]</code></td></tr>
+<tr><td><code>try_table ... catch_all $l ...</code></td><td><code>try { ... } catch [_ -&gt; 'l, ...]</code></td></tr>
+<tr><td><code>try_table ... catch_all_ref $l ...</code></td><td><code>try { ... } catch [_ &amp; -&gt; 'l, ...]</code></td></tr>
 <tr><td><code>try_table</code> + block ladder</td><td><code>try { ... } catch { tag =&gt; { ... } tag &amp; =&gt; { ... } _ =&gt; { ... } }</code></td></tr>
 <tr><td><code>try ... catch $tag ...</code></td><td><code>try_legacy { ... } catch { tag =&gt; { ... } ... }</code></td></tr>
 <tr><td><code>try ... catch_all ...</code></td><td><code>try_legacy { ... } catch { _ =&gt; { ... } }</code></td></tr>

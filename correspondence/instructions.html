@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-fe2060f2.js";
+            window.path_to_searchindex_js = "../searchindex-8eee33e0.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-15e75985.js"></script>
@@ -222,6 +222,7 @@ than tab/newline/carriage return); otherwise it stays an
 <tr><td><code>i32.and</code> / <code>i64.and</code></td><td><code>&amp;</code></td></tr>
 <tr><td><code>i32.or</code> / <code>i64.or</code></td><td><code>|</code></td></tr>
 <tr><td><code>i32.xor</code> / <code>i64.xor</code></td><td><code>^</code></td></tr>
+<tr><td><code>i32.xor</code> / <code>i64.xor</code> with <code>-1</code> as second operand</td><td><code>~x</code> (bitwise complement)</td></tr>
 <tr><td><code>i32.shl</code> / <code>i64.shl</code></td><td><code>&lt;&lt;</code></td></tr>
 <tr><td><code>i32.shr_s</code> / <code>i64.shr_s</code></td><td><code>&gt;&gt;s</code></td></tr>
 <tr><td><code>i32.shr_u</code> / <code>i64.shr_u</code></td><td><code>&gt;&gt;u</code></td></tr>
@@ -368,6 +369,8 @@ operator with <code>x</code> as its <em>left</em> operand) and reconstructs the 
 <tr><td><code>loop { if c { block 'l {...}; step; br } }</code></td><td><code>'l: while c : (step) { ... }</code> (continue-expression)</td></tr>
 <tr><td><code>loop</code> + trailing back-<code>br_if</code> idiom</td><td><code>loop { ... br_if 'l cond; }</code> (kept as a plain loop)</td></tr>
 <tr><td><code>if ... else ...</code></td><td><code>if cond { ... } else { ... }</code></td></tr>
+<tr><td><code>if (result i32) a (then b) (else (i32.const 0))</code></td><td><code>a &amp;&amp; b</code></td></tr>
+<tr><td><code>if (result i32) a (then (i32.const 1)) (else b)</code></td><td><code>a || b</code></td></tr>
 <tr><td><code>br $l</code></td><td><code>br 'l</code></td></tr>
 <tr><td><code>br_if $l</code></td><td><code>br_if 'l cond</code>, or <code>br_if 'l (val, cond)</code> with a value</td></tr>
 <tr><td><code>br_table $l* $ld</code></td><td><code>br_table ['l1, 'l2, else 'ld] val</code></td></tr>
@@ -805,10 +808,10 @@ m.<span class="hljs-title">load32</span>(p, align: <span class="hljs-number">1</
 <tbody>
 <tr><td><code>throw $tag</code></td><td><code>throw tag()</code> (no payload), <code>throw tag(x)</code> (one), <code>throw tag(x, y)</code> (several)</td></tr>
 <tr><td><code>throw_ref</code></td><td><code>throw_ref</code></td></tr>
-<tr><td><code>try_table ... catch $tag $l ...</code></td><td><code>try { ... } catch [ tag -&gt; 'l, ... ]</code></td></tr>
-<tr><td><code>try_table ... catch_ref $tag $l ...</code></td><td><code>try { ... } catch [ tag &amp; -&gt; 'l, ... ]</code></td></tr>
-<tr><td><code>try_table ... catch_all $l ...</code></td><td><code>try { ... } catch [ _ -&gt; 'l, ... ]</code></td></tr>
-<tr><td><code>try_table ... catch_all_ref $l ...</code></td><td><code>try { ... } catch [ _ &amp; -&gt; 'l, ... ]</code></td></tr>
+<tr><td><code>try_table ... catch $tag $l ...</code></td><td><code>try { ... } catch [tag -&gt; 'l, ...]</code></td></tr>
+<tr><td><code>try_table ... catch_ref $tag $l ...</code></td><td><code>try { ... } catch [tag &amp; -&gt; 'l, ...]</code></td></tr>
+<tr><td><code>try_table ... catch_all $l ...</code></td><td><code>try { ... } catch [_ -&gt; 'l, ...]</code></td></tr>
+<tr><td><code>try_table ... catch_all_ref $l ...</code></td><td><code>try { ... } catch [_ &amp; -&gt; 'l, ...]</code></td></tr>
 <tr><td><code>try_table</code> + block ladder</td><td><code>try { ... } catch { tag =&gt; { ... } tag &amp; =&gt; { ... } _ =&gt; { ... } }</code></td></tr>
 <tr><td><code>try ... catch $tag ...</code></td><td><code>try_legacy { ... } catch { tag =&gt; { ... } ... }</code></td></tr>
 <tr><td><code>try ... catch_all ...</code></td><td><code>try_legacy { ... } catch { _ =&gt; { ... } }</code></td></tr>

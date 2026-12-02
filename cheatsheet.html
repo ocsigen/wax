@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-fe2060f2.js";
+            window.path_to_searchindex_js = "searchindex-8eee33e0.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-15e75985.js"></script>
@@ -211,7 +211,8 @@ _ = e;                    <span class="hljs-comment">// evaluate and discard</sp
 <pre class="wax-highlight"><span class="hljs wax-code">+  -  *  /  /s  /u  %s  %u       <span class="hljs-comment">// arithmetic (/ is float division)</span>
 &amp;  |  ^  &lt;&lt;  &gt;&gt;s  &gt;&gt;u            <span class="hljs-comment">// bitwise</span>
 ==  !=  &lt;  &lt;s  &lt;u  &lt;=  &lt;=s  ...  <span class="hljs-comment">// comparison (== / != on refs is identity)</span>
--x   !x                         <span class="hljs-comment">// negate / logical not (eqz)</span></span></pre>
+&amp;&amp;  ||                           <span class="hljs-comment">// logical and / or (evaluate the right side only if needed)</span>
+-x   !x   ~x                    <span class="hljs-comment">// negate / logical not (eqz) / complement</span></span></pre>
 
 <h2 id="type-operations"><a class="header" href="#type-operations">Type operations</a></h2>
 <pre class="wax-highlight"><span class="hljs wax-code">e <span class="hljs-keyword">as</span> t          <span class="hljs-comment">// cast or convert (as i32_s / as i32_u for signedness)</span>
