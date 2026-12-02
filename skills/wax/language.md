@@ -877,7 +877,7 @@ attribute rather than an expression prefix:
 fn init() { /* compiled early, never optimized */ }
 
 #[priority = 5] #[optimization = 10]
-fn hot(x: i32) -> i32 { x }
+fn hot(x: i32) -> i32 { x; }
 ```
 
 `#[priority = n]` says how soon to compile the function relative to the others, and

@@ -907,9 +907,9 @@ it, so a call can be hinted too.
 ```wax
 type shape_fn = fn(i32) -> i32;
 
-fn draw_rect(x: i32) -> i32 { x }
+fn draw_rect(x: i32) -> i32 { x; }
 
-fn draw_circle(x: i32) -> i32 { 0 - x }
+fn draw_circle(x: i32) -> i32 { 0 - x; }
 
 #[export = "render"]
 fn render(shape: &?shape_fn, n: i32) -> i32 {
@@ -920,12 +920,12 @@ fn render(shape: &?shape_fn, n: i32) -> i32 {
         n = n - 1;
         #[likely] br_if 'l n;
     }
-    total
+    total;
 }
 
 #[export = "cold"]
 fn cold(x: i32) -> i32 {
-    #[never_opt] draw_rect(x)
+    #[never_opt] draw_rect(x);
 }
 ```
 
