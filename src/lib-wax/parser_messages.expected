@@ -23,6 +23,10 @@ parse: CONST IDENT EQUAL CHAR AMPERSAND UNREACHABLE
 
 Expecting an expression.
 
+parse: CONST IDENT EQUAL CHAR AMPERSANDAMPERSAND UNREACHABLE
+
+Expecting an expression.
+
 parse: CONST IDENT EQUAL CHAR AS AMPERSAND FN LPAREN IDENT COMMA COMMA
 
 Assuming that the parameter list is complete, expecting ')'.
@@ -274,6 +278,10 @@ parse: CONST IDENT EQUAL CHAR PERCENTU UNREACHABLE
 Expecting an expression.
 
 parse: CONST IDENT EQUAL CHAR PIPE UNREACHABLE
+
+Expecting an expression.
+
+parse: CONST IDENT EQUAL CHAR PIPEPIPE UNREACHABLE
 
 Expecting an expression.
 

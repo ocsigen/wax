@@ -332,6 +332,7 @@ and if_ t d : Ast.location Ast.instr =
          cond = gen I32 (d - 1);
          if_block = Ast.no_loc [ gen t (d - 1) ];
          else_block = Some (Ast.no_loc [ gen t (d - 1) ]);
+         logical = None;
        })
 
 (* A legacy `try_legacy`/`catch` expression of type [t] (the deprecated
@@ -439,6 +440,25 @@ and gen_num t d : Ast.location Ast.instr =
     let op = if is_int u then pick int_cmps else pick flt_cmps in
     nl (Ast.BinOp (Ast.no_loc op, gen u (d - 1), gen u (d - 1)))
   in
+  (* [a && b] or [a || b] (only when t=i32): an [if] with a constant branch. *)
+  let logical () =
+    let op = if rnd 2 = 0 then Ast.Logical_and else Ast.Logical_or in
+    let b = Ast.no_loc [ gen I32 (d - 1) ] in
+    let k v = Ast.no_loc [ nl (Ast.Int v) ] in
+    let if_block, else_block =
+      match op with Logical_and -> (b, k "0") | Logical_or -> (k "1", b)
+    in
+    nl
+      (Ast.If
+         {
+           label = None;
+           typ = Ast.{ params = [||]; results = [| I32 |] };
+           cond = gen I32 (d - 1);
+           if_block;
+           else_block = Some else_block;
+           logical = Some op;
+         })
+  in
   let ternary () = nl (Ast.Select (gen I32 (d - 1), gen t (d - 1), flit ())) in
   (* On an integer, half the time the complement [~e] instead of [-e]. *)
   let neg () =
@@ -507,7 +527,7 @@ and gen_num t d : Ast.location Ast.instr =
   if is_int t then
     match rnd 100 with
     | n when n < 20 -> bin int_binops
-    | n when n < 30 && t = I32 -> cmp ()
+    | n when n < 30 && t = I32 -> if rnd 4 = 0 then logical () else cmp ()
     | n when n < 38 -> umeth int_umeth
     | n when n < 44 -> bmeth int_bmeth
     | n when n < 49 -> neg ()
@@ -755,6 +775,7 @@ let rec stmt d : Ast.location Ast.instr =
                 cond = gen I32 (d - 1);
                 if_block = Ast.no_loc [ stmt (d - 1) ];
                 else_block = Some (Ast.no_loc [ stmt (d - 1) ]);
+                logical = None;
               }))
   | _ when d > 0 ->
       (* Sometimes a Zig-style continue-expression: a compound assignment on a
@@ -854,6 +875,7 @@ let local_liveness_seq d : Ast.location Ast.instr list =
            cond = gen I32 (d - 1);
            if_block = Ast.no_loc then_;
            else_block = Some (Ast.no_loc else_);
+           logical = None;
          })
   in
   let control =

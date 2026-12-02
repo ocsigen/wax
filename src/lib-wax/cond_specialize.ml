@@ -90,7 +90,7 @@ let module_ ctx env (fields : location Ast.module_) :
             step = Option.map sone step;
             block = { block with desc = sinstrs block.desc };
           }
-    | If { label; typ; cond; if_block; else_block } ->
+    | If { label; typ; cond; if_block; else_block; logical } ->
         If
           {
             label;
@@ -102,6 +102,7 @@ let module_ ctx env (fields : location Ast.module_) :
                 (fun (b : (_ Ast.instr list, _) Ast.annotated) ->
                   { b with desc = sinstrs b.desc })
                 else_block;
+            logical;
           }
     | TryTable { label; typ; catches; block } ->
         TryTable

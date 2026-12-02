@@ -59,6 +59,11 @@ type signage = Wax_wasm.Ast.signage = Signed | Unsigned
 (** Unary operators. *)
 type unop = Neg | Pos | Not | BitNot
 
+(** The short-circuit operators, each an [if] written in another way: [a && b]
+    is [if a => i32 { b } else { 0 }] and [a || b] is
+    [if a => i32 { 1 } else { b }]. *)
+type logical = Logical_and | Logical_or
+
 (** Binary operators. *)
 type binop =
   | Add
@@ -136,6 +141,9 @@ type 'info instr_desc =
       cond : 'info instr;
       if_block : ('info instr list, location) annotated;
       else_block : ('info instr list, location) annotated option;
+      logical : logical option;
+          (** Print as [&&] or [||]; set only on an [if] of that shape. Nothing
+              else reads it. *)
     }
   | TryTable of {
       label : label option;

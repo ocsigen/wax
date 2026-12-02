@@ -291,6 +291,10 @@
           "match": "\\+=|-=|\\*=|/[su]?=|%[su]=|<<=|>>[su]=|&=|\\|=|\\^="
         },
         {
+          "name": "keyword.operator.logical.wax",
+          "match": "&&|\\|\\|"
+        },
+        {
           "name": "keyword.operator.arrow.wax",
           "match": "->|=>"
         },

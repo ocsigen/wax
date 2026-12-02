@@ -833,7 +833,7 @@ and instruction_desc ret ctx (i : _ Wax_lang.Ast.instr) :
         }
       in
       folded loc (Loop { label; typ = blocktype typ; block }) []
-  | If { label; typ; cond; if_block; else_block } ->
+  | If { label; typ; cond; if_block; else_block; logical = _ } ->
       let cond_code = instruction ret ctx cond in
       let then_ctx = { ctx with locals = ctx.locals } in
       let if_block =

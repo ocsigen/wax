@@ -441,6 +441,8 @@ type prec =
   | Branch
   | Assignement
   | Select
+  | ShortOr
+  | ShortAnd
   | Comparison
   | LogicalOr
   | LogicalXor
@@ -671,46 +673,60 @@ let array_instr pp nm f =
           f ());
       cut pp ())
 
+(* An [if] printed as [a && b] or [a || b]: marked so, and still of that shape. *)
+let logical_view (i : _ Ast.instr) =
+  match i.desc with
+  | If { logical = Some op; _ } ->
+      Option.map (fun (a, b) -> (op, a, b)) (Ast_utils.logical_shape op i)
+  | _ -> None
+
 let get_prec (i : _ Ast.instr) =
   (* A hint attribute is parsed at the loosest precedence (it takes the whole
      expression that follows it), so a hinted instruction in a tighter context has
      to be parenthesized however tightly its own [desc] would bind. *)
   if not (Wax_wasm.Hints.is_empty i.hints) then Instruction
   else
-    match i.desc with
-    | Block _ | Loop _ | While _ | If _ | Try _ | TryCatch _ | TryTable _
-    | If_annotation _ | Dispatch _ | Match _ ->
-        Atom
-    | Unreachable | Nop | Hole | Null | Get _ | Path _ | Char _ | String _
-    | Int _ | Float _ | Struct _ | StructDefault _ | StructDesc _
-    | StructDefaultDesc _ | Array _ | ArrayDefault _ | ArrayFixed _
-    | ArraySegment _ | ArrayGet _ | Sequence _ ->
-        Atom
-    | ArraySet _ | Set _ | Tee _ -> Assignement
-    | Call _ | TailCall _ -> CallAndFieldAccess
-    | ContNew _ | ContBind _ | Suspend _ | Switch _ -> CallAndFieldAccess
-    (* A resume-family instruction with handlers carries its postfix [on] clause,
+    match logical_view i with
+    | Some (Logical_and, _, _) -> ShortAnd
+    | Some (Logical_or, _, _) -> ShortOr
+    | None -> (
+        match i.desc with
+        | Block _ | Loop _ | While _ | If _ | Try _ | TryCatch _ | TryTable _
+        | If_annotation _ | Dispatch _ | Match _ ->
+            Atom
+        | Unreachable | Nop | Hole | Null | Get _ | Path _ | Char _ | String _
+        | Int _ | Float _ | Struct _ | StructDefault _ | StructDesc _
+        | StructDefaultDesc _ | Array _ | ArrayDefault _ | ArrayFixed _
+        | ArraySegment _ | ArrayGet _ | Sequence _ ->
+            Atom
+        | ArraySet _ | Set _ | Tee _ -> Assignement
+        | Call _ | TailCall _ -> CallAndFieldAccess
+        | ContNew _ | ContBind _ | Suspend _ | Switch _ -> CallAndFieldAccess
+        (* A resume-family instruction with handlers carries its postfix [on] clause,
      which binds like [as]/[is]. *)
-    | Resume (_, h, _) | ResumeThrow (_, _, h, _) | ResumeThrowRef (_, h, _) ->
-        if h = [] then CallAndFieldAccess else Cast
-    | On _ -> Cast
-    (* The ascription's own parentheses are its syntax: never re-wrapped. *)
-    | Cast (_, Ascribed _) -> Atom
-    | Cast _ | CastDesc _ | Test _ -> Cast
-    | NonNull _ -> UnaryPostfix
-    | UnOp _ -> UnaryPrefix
-    | StructGet _ | StructSet _ | GetDescriptor _ -> CallAndFieldAccess
-    | BinOp (op, _, _) ->
-        let out, _, _ = prec_op op.desc in
-        out
-    | Let _ | Labelled _ -> Instruction
-    | Br _ | Br_if _ | Br_table _ | Br_on_null _ | Br_on_non_null _
-    | Br_on_cast _ | Br_on_cast_fail _ | Br_on_cast_desc_eq _
-    | Br_on_cast_desc_eq_fail _ | Throw _ | ThrowRef _ | Return _ ->
-        Branch
-    | Select _ -> Select
+        | Resume (_, h, _) | ResumeThrow (_, _, h, _) | ResumeThrowRef (_, h, _)
+          ->
+            if h = [] then CallAndFieldAccess else Cast
+        | On _ -> Cast
+        (* The ascription's own parentheses are its syntax: never re-wrapped. *)
+        | Cast (_, Ascribed _) -> Atom
+        | Cast _ | CastDesc _ | Test _ -> Cast
+        | NonNull _ -> UnaryPostfix
+        | UnOp _ -> UnaryPrefix
+        | StructGet _ | StructSet _ | GetDescriptor _ -> CallAndFieldAccess
+        | BinOp (op, _, _) ->
+            let out, _, _ = prec_op op.desc in
+            out
+        | Let _ | Labelled _ -> Instruction
+        | Br _ | Br_if _ | Br_table _ | Br_on_null _ | Br_on_non_null _
+        | Br_on_cast _ | Br_on_cast_fail _ | Br_on_cast_desc_eq _
+        | Br_on_cast_desc_eq_fail _ | Throw _ | ThrowRef _ | Return _ ->
+            Branch
+        | Select _ -> Select)
 
 let is_block (i : _ Ast.instr) =
+  logical_view i = None
+  &&
   match i.desc with
   | Block _ | Loop _ | While _ | If _ | Try _ | TryCatch _ | TryTable _
   | If_annotation _ | Dispatch _ | Match _ ->
@@ -734,43 +750,47 @@ let rec starts_with_block_prec prec (i : 'a Ast.instr) =
   if not (Wax_wasm.Hints.is_empty i.hints) then false
   else if prec > actual then false
   else
-    match i.desc with
-    | Block _ | Loop _ | While _ | If _ | Try _ | TryCatch _ | TryTable _
-    | If_annotation _ | Dispatch _ | Match _ ->
-        true
-    | Call (i, _) | ArrayGet (i, _) ->
-        starts_with_block_prec CallAndFieldAccess i
-    | ArraySet (i, _, _) -> starts_with_block_prec Assignement i
-    | Cast (_, Ascribed _) -> false
-    | Cast (i, _) | CastDesc (i, _, _) | Test (i, _) ->
-        starts_with_block_prec Cast i
-    | NonNull i -> starts_with_block_prec UnaryPostfix i
-    | UnOp (_, i) -> starts_with_block_prec UnaryPrefix i
-    | StructGet (i, _) | StructSet (i, _, _) | GetDescriptor i ->
-        starts_with_block_prec CallAndFieldAccess i
-    | BinOp (op, i, _) ->
-        let _, left, _ = prec_op op.desc in
-        starts_with_block_prec left i
-    | Select (i, _, _) -> starts_with_block_prec Select i
-    | On (i, _) -> starts_with_block_prec Cast i
-    (* The method-form stack-switching instructions print their receiver — the
+    match logical_view i with
+    | Some (Logical_and, a, _) -> starts_with_block_prec ShortAnd a
+    | Some (Logical_or, a, _) -> starts_with_block_prec ShortOr a
+    | None -> (
+        match i.desc with
+        | Block _ | Loop _ | While _ | If _ | Try _ | TryCatch _ | TryTable _
+        | If_annotation _ | Dispatch _ | Match _ ->
+            true
+        | Call (i, _) | ArrayGet (i, _) ->
+            starts_with_block_prec CallAndFieldAccess i
+        | ArraySet (i, _, _) -> starts_with_block_prec Assignement i
+        | Cast (_, Ascribed _) -> false
+        | Cast (i, _) | CastDesc (i, _, _) | Test (i, _) ->
+            starts_with_block_prec Cast i
+        | NonNull i -> starts_with_block_prec UnaryPostfix i
+        | UnOp (_, i) -> starts_with_block_prec UnaryPrefix i
+        | StructGet (i, _) | StructSet (i, _, _) | GetDescriptor i ->
+            starts_with_block_prec CallAndFieldAccess i
+        | BinOp (op, i, _) ->
+            let _, left, _ = prec_op op.desc in
+            starts_with_block_prec left i
+        | Select (i, _, _) -> starts_with_block_prec Select i
+        | On (i, _) -> starts_with_block_prec Cast i
+        (* The method-form stack-switching instructions print their receiver — the
        last operand — first. *)
-    | Resume (_, _, l)
-    | ResumeThrow (_, _, _, l)
-    | ResumeThrowRef (_, _, l)
-    | Switch (_, _, l) -> (
-        match List.rev l with
-        | recv :: _ -> starts_with_block_prec CallAndFieldAccess recv
-        | [] -> false)
-    | Unreachable | Nop | Hole | Null | Get _ | Path _ | Set _ | Tee _
-    | TailCall _ | Char _ | String _ | Int _ | Float _ | Struct _
-    | StructDefault _ | StructDesc _ | StructDefaultDesc _ | Array _
-    | ArrayDefault _ | ArrayFixed _ | ArraySegment _ | Let _ | Br _ | Br_if _
-    | Br_table _ | Br_on_null _ | Br_on_non_null _ | Br_on_cast _
-    | Br_on_cast_fail _ | Br_on_cast_desc_eq _ | Br_on_cast_desc_eq_fail _
-    | Throw _ | ThrowRef _ | ContNew _ | ContBind _ | Suspend _ | Return _
-    | Sequence _ | Labelled _ ->
-        false
+        | Resume (_, _, l)
+        | ResumeThrow (_, _, _, l)
+        | ResumeThrowRef (_, _, l)
+        | Switch (_, _, l) -> (
+            match List.rev l with
+            | recv :: _ -> starts_with_block_prec CallAndFieldAccess recv
+            | [] -> false)
+        | Unreachable | Nop | Hole | Null | Get _ | Path _ | Set _ | Tee _
+        | TailCall _ | Char _ | String _ | Int _ | Float _ | Struct _
+        | StructDefault _ | StructDesc _ | StructDefaultDesc _ | Array _
+        | ArrayDefault _ | ArrayFixed _ | ArraySegment _ | Let _ | Br _
+        | Br_if _ | Br_table _ | Br_on_null _ | Br_on_non_null _ | Br_on_cast _
+        | Br_on_cast_fail _ | Br_on_cast_desc_eq _ | Br_on_cast_desc_eq_fail _
+        | Throw _ | ThrowRef _ | ContNew _ | ContBind _ | Suspend _ | Return _
+        | Sequence _ | Labelled _ ->
+            false)
 
 let starts_with_block i = starts_with_block_prec Instruction i
 
@@ -904,7 +924,22 @@ let rec instr prec pp (i : _ instr) =
               punctuation pp "{");
           let after = located_block_contents pp l in
           close_block pp after)
-  | If { label; typ; cond; if_block; else_block } ->
+  | If _ when logical_view i <> None ->
+      let op, a, b = Option.get (logical_view i) in
+      let symbol, left, right =
+        match op with
+        | Logical_and -> ("&&", ShortAnd, Comparison)
+        | Logical_or -> ("||", ShortOr, ShortAnd)
+      in
+      (* Laid out like a binary operator; the branch blocks and the constant
+         have no text of their own. *)
+      box pp ~indent:indent_level (fun () ->
+          instr left pp a;
+          space pp ();
+          operator pp symbol;
+          Wax_utils.Printer.string pp.base.printer " ";
+          instr right pp b)
+  | If { label; typ; cond; if_block; else_block; logical = _ } ->
       hvbox pp (fun () ->
           box pp (fun () ->
               block_label pp label;

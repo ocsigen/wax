@@ -3242,6 +3242,33 @@ let float_bin_op ctx (i0 : _ Src.instr) sz (op : Src.float_bin_op) =
   | Le -> compare (Le None)
   | Ge -> compare (Ge None)
 
+(* The operator an [if] is shown as: [a && b] for [if a => i32 { b } else { 0 }]
+   and [a || b] for [if a => i32 { 1 } else { b }] (see {!Ast.logical}). Only an
+   [i32] result, as written by [&&]/[||], and only when [b] reads as an operand:
+   with a constant (as in [if a { 1 } else { 0 }]) or a statement it stays an
+   [if]. *)
+let logical_operator (i : _ Ast.instr) =
+  let operand (b : _ Ast.instr) =
+    match b.desc with
+    | Int _ | Float _ | Char _ | Hole | Unreachable | Nop | Let _ | Set _ | Br _
+    | Br_if _ | Br_table _ | Br_on_null _ | Br_on_non_null _ | Br_on_cast _
+    | Br_on_cast_fail _ | Br_on_cast_desc_eq _ | Br_on_cast_desc_eq_fail _
+    | Return _ | Throw _ | ThrowRef _ | Sequence _ | Labelled _ ->
+        false
+    | _ -> true
+  in
+  let is op =
+    match Ast_utils.logical_shape op i with
+    | Some (_, b) -> operand b
+    | None -> false
+  in
+  match i.desc with
+  | If { typ = { results = [| I32 |]; _ }; _ } ->
+      if is Logical_and then Some Ast.Logical_and
+      else if is Logical_or then Some Ast.Logical_or
+      else None
+  | _ -> None
+
 let int_bin_op ctx (i0 : _ Src.instr) sz (op : Src.int_bin_op) =
   (* A Wax instruction at the source instruction's span. Built fresh rather than
      with [{ i0 with desc }]: a Wasm and a Wax instruction differ in the type of
@@ -3544,17 +3571,14 @@ and instruction_desc ctx (i : _ Src.instr) : unit Stack.t =
       in
       let* cond = Stack.pop in
       let* () = Stack.consume inputs in
+      let label = label () in
+      let typ = blocktype ctx typ in
+      let desc logical =
+        Ast.If { label; typ; cond; if_block; else_block; logical }
+      in
       Stack.push
         (if inputs > 0 then 0 else outputs)
-        (block_node
-           (If
-              {
-                label = label ();
-                typ = blocktype ctx typ;
-                cond;
-                if_block;
-                else_block;
-              }))
+        (block_node (desc (logical_operator (Ast.no_loc_instr (desc None)))))
   | TryTable { label = labl; typ; block; catches } ->
       let labl, block_ctx =
         push_label ctx ~loop:false

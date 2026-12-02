@@ -1,0 +1,17 @@
+fn p(x: i32) -> i32 { x }
+#[export = "and"]
+fn and(x: i32, y: i32) -> i32 { x && y }
+#[export = "or"]
+fn or(x: i32, y: i32) -> i32 { x || y }
+#[export = "mixed"]
+fn mixed(x: i32, y: i32, z: i32) -> i32 { x || y && z }
+#[export = "grouped"]
+fn grouped(x: i32, y: i32, z: i32) -> i32 { (x || y) && z }
+#[export = "cond"]
+fn cond(x: i32, y: i32) -> i32 { if x >s 0 && p(y) <s 10 { 1 } else { 2 } }
+#[export = "count"]
+fn count(x: i32, y: i32) -> i32 {
+    let n = 0;
+    while x && y { x -= 1; n += 1; }
+    n
+}

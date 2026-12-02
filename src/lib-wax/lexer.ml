@@ -211,8 +211,10 @@ let rec token_rec ctx lexbuf =
   | "%u" -> PERCENTU
   | "%u=" -> PERCENTUEQUAL
   | '&' -> AMPERSAND
+  | "&&" -> AMPERSANDAMPERSAND
   | "&=" -> AMPERSANDEQUAL
   | '|' -> PIPE
+  | "||" -> PIPEPIPE
   | "|=" -> PIPEEQUAL
   | '^' -> CARET
   | "^=" -> CARETEQUAL

@@ -45,6 +45,7 @@ _ = e;                    // evaluate and discard
 +  -  *  /  /s  /u  %s  %u       // arithmetic (/ is float division)
 &  |  ^  <<  >>s  >>u            // bitwise
 ==  !=  <  <s  <u  <=  <=s  ...  // comparison (== / != on refs is identity)
+&&  ||                           // logical and / or (evaluate the right side only if needed)
 -x   !x   ~x                    // negate / logical not (eqz) / complement
 ```
 

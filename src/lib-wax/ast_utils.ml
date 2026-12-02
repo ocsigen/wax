@@ -18,7 +18,7 @@ let map_instr f instr =
               step = Option.map go step;
               block = { block with desc = List.map go block.desc };
             }
-      | If { label; typ; cond; if_block; else_block } ->
+      | If { label; typ; cond; if_block; else_block; logical } ->
           If
             {
               label;
@@ -30,6 +30,7 @@ let map_instr f instr =
                   (fun (b : (_ instr list, _) Ast.annotated) ->
                     { b with desc = List.map go b.desc })
                   else_block;
+              logical;
             }
       | TryTable { label; typ; block; catches } ->
           TryTable
@@ -230,12 +231,12 @@ let map_desc ~instr ~block (desc : 'i instr_desc) : 'i instr_desc =
       and b' = smart_block block b in
       if c == cond && s == step && b' == b then desc
       else While { label; cond = c; step = s; block = b' }
-  | If { label; typ; cond; if_block; else_block } ->
+  | If { label; typ; cond; if_block; else_block; logical } ->
       let c = instr cond
       and ib = smart_block block if_block
       and eb = smart_block_opt block else_block in
       if c == cond && ib == if_block && eb == else_block then desc
-      else If { label; typ; cond = c; if_block = ib; else_block = eb }
+      else If { label; typ; cond = c; if_block = ib; else_block = eb; logical }
   | TryTable { label; typ; catches; block = b } ->
       let b' = smart_block block b in
       if b' == b then desc else TryTable { label; typ; catches; block = b' }
@@ -639,6 +640,31 @@ let lower_trycatch ~arm_info ~block_info ~join ~arm_labels ~typ ~block ~arms =
    before re-testing. This uses one fresh loop label ([fresh_loop]) for the
    back-edge. An unlabelled stepped loop cannot be continued, so the step is
    simply appended to the body (byte-identical to a trailing-step [while]). *)
+let logical_shape op (i : _ instr) =
+  let value (e : _ instr) =
+    match e.desc with
+    | Int s ->
+        let s = String.concat "" (String.split_on_char '_' s) in
+        Int64.of_string_opt
+          (if String.starts_with ~prefix:"0x" s then s else "0u" ^ s)
+    | _ -> None
+  in
+  match i.desc with
+  | If
+      {
+        label = None;
+        typ = { params = [||]; results = [| I32 |] | [||] };
+        cond;
+        if_block = { desc = [ t ]; _ };
+        else_block = Some { desc = [ e ]; _ };
+        _;
+      } -> (
+      match (op, value t, value e) with
+      | Logical_and, _, Some 0L -> Some (cond, t)
+      | Logical_or, Some 1L, _ -> Some (cond, e)
+      | _ -> None)
+  | _ -> None
+
 let lower_while ~block_info ~fresh_loop ~label ~cond ~step ~block =
   let mk desc : _ instr =
     { desc; info = block_info; hints = Wax_wasm.Hints.none; expected = Unset }
@@ -653,6 +679,7 @@ let lower_while ~block_info ~fresh_loop ~label ~cond ~step ~block =
            cond;
            if_block = no_loc body;
            else_block = None;
+           logical = None;
          })
   in
   match (step, label) with

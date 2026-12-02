@@ -17,16 +17,18 @@ const PREC = {
   branch: 2, // prec_branch  (right)   -- br_if/br_on_* payloads
   assign: 3, // = :=         (right)
   ternary: 4, // ? :          (right)
-  compare: 5, // == != < <s ... (nonassoc)
-  or: 6, // |
-  xor: 7, // ^
-  and: 8, // &
-  shift: 9, // << >>s >>u
-  add: 10, // + -
-  mul: 11, // * / /s /u %s %u
-  cast: 12, // as is
-  unary: 13, // prefix ! + -
-  postfix: 15, // . ( [   and postfix `!` (NonNull)
+  logical_or: 5, // ||
+  logical_and: 6, // &&
+  compare: 7, // == != < <s ... (nonassoc)
+  or: 8, // |
+  xor: 9, // ^
+  and: 10, // &
+  shift: 11, // << >>s >>u
+  add: 12, // + -
+  mul: 13, // * / /s /u %s %u
+  cast: 14, // as is
+  unary: 15, // prefix ! + - ~
+  postfix: 17, // . ( [   and postfix `!` (NonNull)
 };
 
 // Word-keywords (the keyword arms of lexer.ml's `token_rec`). Reserved via
@@ -489,6 +491,8 @@ module.exports = grammar({
         // tree-sitter has no nonassoc, so we accept chains as left-associative.
         [PREC.compare, choice('==', '!=', '<', '<s', '<u', '>', '>s', '>u',
           '<=', '<=s', '<=u', '>=', '>=s', '>=u'), 'left'],
+        [PREC.logical_or, '||', 'left'],
+        [PREC.logical_and, '&&', 'left'],
         [PREC.or, '|', 'left'],
         [PREC.xor, '^', 'left'],
         [PREC.and, '&', 'left'],

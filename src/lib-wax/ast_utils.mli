@@ -64,6 +64,14 @@ val lower_while :
     [while] case of {!Recover_loops}; used by both type checking and Wax-to-Wasm
     conversion. *)
 
+val logical_shape :
+  Ast.logical -> 'info Ast.instr -> ('info Ast.instr * 'info Ast.instr) option
+(** [logical_shape op i] is [Some (a, b)] when [i] is an [if] that [a && b] (or
+    [a || b], depending on [op]) stands for (see {!Ast.logical}), whatever its
+    marker: no label, no parameter, an [i32] result or none (a check may drop it
+    as redundant), and the branches [{ b }] and [{ 0 }] (or [{ 1 }] and
+    [{ b }]). *)
+
 val lower_match :
   arm_info:(Ast.location -> 'info) option ->
   block_info:'info ->

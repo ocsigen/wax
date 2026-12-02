@@ -188,7 +188,7 @@ let fold_loop l typ (block : (_ Ast.instr list, _) Ast.annotated) =
      own body ends in the back-edge. *)
   | [
    {
-     desc = If { label = None; typ = it; cond; if_block; else_block = None };
+     desc = If { label = None; typ = it; cond; if_block; else_block = None; _ };
      _;
    };
   ]

@@ -10,6 +10,11 @@ grammar keeps none, and both are versioned independently of the toolchain.
 
 ### Language
 
+- `a && b` and `a || b` are the logical and and or. They evaluate `b` only
+  when needed, and are true when non-zero, like any condition: `a && b` is
+  `0` or `b`, and `a || b` is `1` or `b`. WebAssembly has no instruction for
+  them, so they compile to an `if`, and converting a WebAssembly module shows
+  `if a { b } else { 0 }` as `a && b` and `if a { 1 } else { b }` as `a || b`.
 - `~x` is the bitwise complement of an integer, as in C: `~5` is `-6`.
   WebAssembly has no complement instruction, so `~x` compiles to `x ^ -1`,
   and converting a WebAssembly module now shows `x ^ -1` as `~x`.

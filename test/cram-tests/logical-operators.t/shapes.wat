@@ -1,0 +1,12 @@
+(module
+  (func $f (param $x i32) (result i32) (local.get $x))
+  (func $and (export "and") (param $x i32) (param $y i32) (result i32)
+    (if (result i32) (local.get $x) (then (call $f (local.get $y))) (else (i32.const 0))))
+  (func $or (export "or") (param $x i32) (param $y i32) (result i32)
+    (if (result i32) (local.get $x) (then (i32.const 1)) (else (local.get $y))))
+  (func $consts (export "consts") (param $x i32) (result i32)
+    (if (result i32) (local.get $x) (then (i32.const 1)) (else (i32.const 0))))
+  (func $swapped (export "swapped") (param $x i32) (param $y i32) (result i32)
+    (if (result i32) (local.get $x) (then (i32.const 0)) (else (local.get $y))))
+  (func $wide (export "wide") (param $x i32) (param $y i64) (result i64)
+    (if (result i64) (local.get $x) (then (local.get $y)) (else (i64.const 0)))))

@@ -9081,12 +9081,14 @@ and type_block_construct ctx i =
              block = { blkloc with desc = instrs' };
            })
         [||]
-  | If { label; typ; cond; if_block; else_block } -> (
+  | If { label; typ; cond; if_block; else_block; logical } -> (
       let* cond' = instruction ctx cond in
       check_type ctx cond' i32_cell;
       if Array.length typ.params > 0 then
         Error.parameterized_block_expression ctx.diagnostics ~location:i.info;
-      match if_inference ctx i label typ ~cond:cond' ~if_block ~else_block with
+      match
+        if_inference ctx i label typ ~cond:cond' ~if_block ~else_block ~logical
+      with
       | Some (desc, results) -> return_statement i desc results
       | None ->
           let*! params =
@@ -9120,6 +9122,7 @@ and type_block_construct ctx i =
                  cond = cond';
                  if_block = if_block';
                  else_block = else_block';
+                 logical;
                })
             results)
   | If_annotation { cond; then_body; else_body } ->
@@ -10846,8 +10849,8 @@ and check_instruction_typed ctx expected (i : location instr) =
         | _ -> reinfer_of_cell (expression_type ctx i')
       in
       return (i', reinfer)
-  | If { label; typ; cond; if_block; else_block } when has_expectation expected
-    ->
+  | If { label; typ; cond; if_block; else_block; logical }
+    when has_expectation expected ->
       (* The checking context supplies a result type. Drop a redundant [=> T]
          (on [simplify]) when the context's [expected] is exactly the annotation
          — then re-parse recovers it from the same source (a function's [-> T],
@@ -10954,6 +10957,7 @@ and check_instruction_typed ctx expected (i : location instr) =
                cond = cond';
                if_block = if_block';
                else_block = else_block';
+               logical;
              })
           results
       in
@@ -11771,7 +11775,7 @@ and toplevel_instruction ctx i : stack -> stack * 'b =
       return_statement i
         (Loop { label; typ; block = { blkloc with desc = instrs' } })
         results
-  | If { label; typ; cond; if_block; else_block } ->
+  | If { label; typ; cond; if_block; else_block; logical } ->
       (* A statement-position [if] is void (a value-producing one is consumed by
          its context, so it is typed in expression position). Like a
          statement-position [block]/[loop] it is not inferred — only its
@@ -11808,7 +11812,9 @@ and toplevel_instruction ctx i : stack -> stack * 'b =
               Error.if_without_else ctx.diagnostics ~location:i.info;
             None
       in
-      return_statement i (If { label; typ; cond; if_block; else_block }) results
+      return_statement i
+        (If { label; typ; cond; if_block; else_block; logical })
+        results
   | TryTable { label; typ; block = { desc = body; _ } as blkloc; catches } ->
       let*! params =
         array_map_opt
@@ -12649,7 +12655,7 @@ and fill_divergent_tail cs t results l =
    type (its natural type is what is collected), so [finalize_inferred] only
    drops [=> T] when that synthesized type is a subtype of it (a tail that cannot
    synthesize on its own, e.g. a bare [null], keeps it). *)
-and if_inference ctx i label typ ~cond ~if_block ~else_block =
+and if_inference ctx i label typ ~cond ~if_block ~else_block ~logical =
   infer_synthesized ~applies:(Option.is_some else_block) ctx i typ
     ~type_body:(fun ~cs ~r ->
       (* Each arm anchored at its own span, as on the annotated path: the exits
@@ -12668,6 +12674,7 @@ and if_inference ctx i label typ ~cond ~if_block ~else_block =
             cond;
             if_block = { if_block with desc = if_block' };
             else_block = Some { else_b with desc = else_block' };
+            logical;
           })
 
 (* The block's declared single result internalized to a cell, or [None] when the

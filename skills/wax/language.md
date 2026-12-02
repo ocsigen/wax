@@ -356,6 +356,24 @@ x <=u y     // Less or equal unsigned
 On reference operands (any subtype of `&eq`), `==` and `!=` are reference
 identity, not a numeric comparison.
 
+### Logical
+
+```wax
+a && b      // And: evaluates b only when a is true
+a || b      // Or: evaluates b only when a is false
+```
+
+The operands are `i32` conditions, true when non-zero, as for `if`. Unlike
+`&` and `|`, which compare bits, `&&` and `||` look at whole values: for
+`x = 1` and `y = 2`, `x & y` is `0` but `x && y` is true.
+
+The result is an `i32`: `a && b` is `0` when `a` is `0`, and `b` otherwise;
+`a || b` is `1` when `a` is non-zero, and `b` otherwise. So `2 && 3` is `3`,
+not `1`. WebAssembly has no instruction for either: `a && b` compiles to the
+same code as `if a { b } else { 0 }`, and `a || b` to that of
+`if a { 1 } else { b }`. The decompiler shows such an `if` as `&&` or `||`,
+unless `b` is a constant.
+
 ### Unary Operations
 
 ```wax
@@ -375,8 +393,8 @@ the decompiler shows `x ^ -1` as `~x`.
 
 Operators are listed below from highest precedence (binds tightest) to lowest.
 The ordering follows **Rust's** for every operator the two share (Wax adds
-`? :`, which Rust lacks, just above assignment; it has no short-circuit `&&`/`||`:
-`&`/`|` are bitwise). Two mixes are worth committing to memory:
+`? :`, which Rust lacks, just above assignment). Two mixes are worth committing
+to memory:
 
 - `&`, `^`, `|` bind **tighter** than the comparison operators, so `a & b == c`
   parses as `(a & b) == c`. Rust agrees; C is the opposite: there it means
@@ -396,6 +414,8 @@ The ordering follows **Rust's** for every operator the two share (Wax adds
 |  | `^` | left |
 |  | <code>&#124;</code> | left |
 |  | `==` &nbsp; `!=` &nbsp; `<` &nbsp; `>` &nbsp; `<=` &nbsp; `>=` (and `s`/`u` forms) | none |
+|  | `&&` | left |
+|  | <code>&#124;&#124;</code> | left |
 |  | `? :` | right |
 | lowest | `=` &nbsp; `:=` &nbsp; `+=` … (assignment) | right |
 

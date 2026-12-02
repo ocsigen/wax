@@ -46,8 +46,10 @@
 %token PERCENTU "%u"
 %token PERCENTUEQUAL "%u="
 %token AMPERSAND "&"
+%token AMPERSANDAMPERSAND "&&"
 %token AMPERSANDEQUAL "&="
 %token PIPE "|"
+%token PIPEPIPE "||"
 %token PIPEEQUAL "|="
 %token CARET "^"
 %token CARETEQUAL "^="
@@ -121,6 +123,8 @@
 %right prec_branch
 %right ":=" "="
 %right "?" ":"
+%left "||"
+%left "&&"
 %nonassoc "==" "!=" "<" "<u" "<s" ">" ">u" ">s" "<=" "<=u" "<=s" ">=" ">=u" ">=s"
 %left "|"
 %left "^"
@@ -409,6 +413,31 @@ let process_stmts l =
    the operator attaches to the right place. [_tok] is the operator token's
    (unit) value, taken only so its [o = "..."] binder counts as used. *)
 let binop sloc _tok oploc op i j = with_loc sloc (BinOp (annot oploc op, i, j))
+
+(* [a && b] is [if a => i32 { b } else { 0 }], and [a || b] is
+   [if a => i32 { 1 } else { b }]. The blocks and the constant are synthesized,
+   located at the operand or the operator, and recorded for no comment. *)
+let logical sloc oploc op i j =
+  let constant v : _ Wax_utils.Ast.annotated =
+    let info = location_of oploc in
+    { desc = [ {desc = Int v; info; hints = Wax_wasm.Hints.none; expected = Unset} ];
+      info }
+  in
+  let operand (j : _ instr) : _ Wax_utils.Ast.annotated =
+    { desc = [ j ]; info = j.info } in
+  let if_block, else_block =
+    match op with
+    | Logical_and -> (operand j, constant "0")
+    | Logical_or -> (constant "1", operand j)
+  in
+  with_loc sloc
+    (If
+       { label = None;
+         typ = { params = [||]; results = [| I32 |] };
+         cond = i;
+         if_block;
+         else_block = Some else_block;
+         logical = Some op })
 let unop sloc _tok oploc op i = with_loc sloc (UnOp (annot oploc op, i))
 
 (* Apply a module field's leading attributes. When there are attributes, widen
@@ -1096,7 +1125,7 @@ blockinstr:
   bt = option("=>" bt = block_type { bt })
   l1 = braced_block
   l2 = ioption(ELSE l = braced_block { l })
-  { with_loc $sloc (If{label; typ = blocktype bt; cond = e; if_block = l1; else_block = l2}) }
+  { with_loc $sloc (If{label; typ = blocktype bt; cond = e; if_block = l1; else_block = l2; logical = None}) }
 | label = block_label TRY bt = option(block_type) l = braced_block
   CATCH "[" catches = separated_list_trailing(",", catch) "]"
   { with_loc $sloc (TryTable {label; typ = blocktype bt; catches; block = l}) }
@@ -1204,6 +1233,8 @@ plaininstr:
 | i = expression "." x = ident { with_loc $sloc (StructGet(i, x)) }
 | i = expression "." DESCRIPTOR { with_loc $sloc (GetDescriptor i) }
 | i = expression "." x = ident "=" j = expression { with_loc $sloc (StructSet(i, x, j)) }
+| i = expression "&&" j = expression { logical $sloc $loc($2) Logical_and i j }
+| i = expression "||" j = expression { logical $sloc $loc($2) Logical_or i j }
 | i = expression o = "+" j = expression { binop $sloc o $loc(o) Add i j }
 | i = expression o = "-" j = expression { binop $sloc o $loc(o) Sub i j }
 | i = expression o = "*" j = expression { binop $sloc o $loc(o) Mul i j }

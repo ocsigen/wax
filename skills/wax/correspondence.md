@@ -362,6 +362,8 @@ operator with `x` as its *left* operand) and reconstructs the compound form
 | `loop { if c { block 'l {...}; step; br } }` | `'l: while c : (step) { ... }` (continue-expression) |
 | `loop` + trailing back-`br_if` idiom | `loop { ... br_if 'l cond; }` (kept as a plain loop) |
 | `if ... else ...` | `if cond { ... } else { ... }` |
+| `if (result i32) a (then b) (else (i32.const 0))` | `a && b` |
+| `if (result i32) a (then (i32.const 1)) (else b)` | <code>a &#124;&#124; b</code> |
 | `br $l` | `br 'l` |
 | `br_if $l` | `br_if 'l cond`, or `br_if 'l (val, cond)` with a value |
 | `br_table $l* $ld` | `br_table ['l1, 'l2, else 'ld] val` |
