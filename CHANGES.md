@@ -91,6 +91,7 @@ grammar keeps none, and both are versioned independently of the toolchain.
 
 ### Diagnostics
 
+- The hint of the `bitwise-condition` warning now also suggests `&&`.
 - An arm of a `match` or `try` that finishes without the value the next arm
   takes, or with a value of the wrong type, now says that it runs on into
   that arm and what the arm takes, with a note pointing at it. It used to

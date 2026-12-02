@@ -20,7 +20,10 @@ number only looks at that value's lowest bit:
     ·                   ^ This value can be any number.
   4 │     0
   5 │ }
-  Hint: Compare the value with 0, so that both sides are tests: '(y != 0)'.
+  Hint:
+    Compare the value with 0, so that both sides are tests: '(y != 0)'. Or write
+    '&&', which takes any non-zero value as true, and evaluates its right side
+    only when the left side is true.
 
 Not reported: two tests, a constant mask, two plain values (which may be a
 mask test), and `|`:

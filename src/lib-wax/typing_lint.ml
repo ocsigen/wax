@@ -159,7 +159,10 @@ module Error = struct
       ~hint:
         (text "Compare the value with 0, so that both sides are tests:"
          ++ Message.code ("(" ^ Option.value value_text ~default:"x" ^ " != 0)")
-        ^^ text ".")
+        ^^ (text ". Or write" ++ Message.code "&&")
+        ^^ text
+             ", which takes any non-zero value as true, and evaluates its \
+              right side only when the left side is true.")
       (text
          "This '&' combines a test, which is 0 or 1, with a value that can be \
           any number, so only the lowest bit of that value counts.")
