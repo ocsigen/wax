@@ -864,14 +864,14 @@ parity_excl='precedence|arm-fallthrough|call-order|bitwise-condition|upcast|eage
 # under-specified literal ([{}]) in the decompiled wax hides that from the typer,
 # while the lowered wat exposes the concrete operand to the validator — so a
 # one-sided fire on such a program is a decompiler-representation artifact, not a
-# linter gap. [unused-label], [loop-runs-once] and [dead-code] join them: a hole marks decompiled
+# linter gap. [unused-label], [loop-runs-once], [dead-code] and [nullable-access] join them: a hole marks decompiled
 # code, whose dead statements ([_] after a [return]/[br], a [br_on_null 'l _]
 # past an unconditional [br]) are dropped or collapsed by lowering — so the wax
 # form flags the dead statement (or counts the dead label use) while the lowered
 # wat, having nothing there, does not. They stay compared on hole-free wax (where
 # a genuine gap surfaces: both linters agree on hand-written Wax), and are
 # dropped only when the wax form below contains a hole or an empty struct literal.
-value_lints='shift-count-overflow|constant-trap|constant-condition|tautological-comparison|redundant-operation|cast-always-fails|unused-result|unused-label|loop-runs-once|dead-code'
+value_lints='shift-count-overflow|constant-trap|constant-condition|tautological-comparison|redundant-operation|cast-always-fails|unused-result|unused-label|loop-runs-once|dead-code|nullable-access'
 lint_codes() { # $1 = file; $2 = exclusion regex (extended-regex, whole-line)
   timeout -k 5 "$TIMEOUT" "$WAX" check -W all=warning \
     --error-format json "$1" 2>&1 >/dev/null \

@@ -108,7 +108,7 @@ An unknown warning or group name is rejected:
        unnecessary-mut, shift-count-overflow, constant-trap,
        tautological-comparison, constant-condition, unused-result, dead-code,
        cast-always-fails, eager-select, precedence, arm-fallthrough,
-       loop-runs-once, call-order, bitwise-condition, upcast,
+       loop-runs-once, call-order, bitwise-condition, upcast, nullable-access,
        redundant-operation, truncated-coverage, naming-conflict,
        reserved-word-rename, generated-name, compound-assignment,
        field-punning, redundant-annotation, confusable-unicode, unused,

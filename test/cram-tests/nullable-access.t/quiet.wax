@@ -1,0 +1,13 @@
+type point = { x: mut i32 };
+type bytes = [mut i8];
+#[export = "plain"]
+fn plain(p: &point, a: &bytes) -> i32 { p.x + a[0] as i32_u + a.length() }
+#[export = "asserted"]
+fn asserted(p: &?point) -> i32 { p!.x }
+#[export = "matched"]
+fn matched(p: &?point) -> i32 {
+    match p {
+        q: &point => { return q.x; }
+        _ => { return 0; }
+    }
+}

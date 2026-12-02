@@ -1015,6 +1015,15 @@ module Error = struct
              type."
           else "This cast always traps: the value can never have this type."))
 
+  (* Mirrored by the Wax typer's [Typing_lint.Error.nullable_access]. *)
+  let nullable_access context ~location =
+    warn_lint context ~location Warning.Nullable_access
+      ~hint:
+        (text
+           "Use 'ref.as_non_null' to make the check explicit, or get a \
+            non-nullable reference first, with 'br_on_null' or a cast.")
+      (text "This access traps if the reference is null.")
+
   let redundant_cast context ~location ~is_test =
     warn_lint context ~location Warning.Redundant_operation
       (text
@@ -2962,6 +2971,27 @@ let lint_cast ctx ~location ~is_test (target : reftype) =
               Error.redundant_cast ctx.modul.diagnostics ~location ~is_test
         | _ -> ())
 
+(* Lint a field or array access whose reference operands are at [depths] from
+   the top of the current stack: it traps if one of them is null. Reported
+   once per instruction. Only fires when unused reporting is on (the warning is
+   hidden by default). *)
+let lint_nullable_access ctx ~location depths =
+  if not ctx.modul.warn_unused then return ()
+  else
+    with_current_stack (fun st ->
+        let rec nullable st k =
+          match st with
+          | Cons (_, entry, r) -> (
+              if k > 0 then nullable r (k - 1)
+              else
+                match entry with
+                | Val (Ref { nullable; _ }, _) -> nullable
+                | Val _ | Bot | Bot_ref -> false)
+          | Unreachable | Empty -> false
+        in
+        if List.exists (nullable st) depths then
+          Error.nullable_access ctx.modul.diagnostics ~location)
+
 let unpack_type (f : fieldtype) =
   match f.typ with Value v -> v | Packed _ -> I32
 
@@ -4435,6 +4465,7 @@ let rec instruction_core ctx (i : _ Ast.Text.instr) =
       push ~source:(exact_ref_source ctx idx) (Some loc)
         (Ref { nullable = false; typ = Exact ty })
   | StructGet (signage, idx, idx') ->
+      let* () = lint_nullable_access ctx ~location:i.info [ 0 ] in
       let*! ty, field_map, fields = lookup_struct_type ctx idx in
       let* () =
         pop ctx loc
@@ -4454,6 +4485,7 @@ let rec instruction_core ctx (i : _ Ast.Text.instr) =
         (Some loc)
         (unpack_type fields.(n))
   | StructSet (idx, idx') ->
+      let* () = lint_nullable_access ctx ~location:i.info [ 1 ] in
       let*! ty, field_map, fields = lookup_struct_type ctx idx in
       let*! n = struct_field_index ctx idx' field_map fields in
       if not fields.(n).mut then
@@ -4538,6 +4570,7 @@ let rec instruction_core ctx (i : _ Ast.Text.instr) =
              typ = (if allocation_is_exact ctx then Exact ty else Type ty);
            })
   | ArrayGet (signage, idx) ->
+      let* () = lint_nullable_access ctx ~location:i.info [ 1 ] in
       let*! ty, field = lookup_array_type ctx idx in
       (match field.typ with
       | Packed _ ->
@@ -4556,6 +4589,7 @@ let rec instruction_core ctx (i : _ Ast.Text.instr) =
         ~source:(source_element_valtype ctx idx)
         (Some loc) (unpack_type field)
   | ArraySet idx ->
+      let* () = lint_nullable_access ctx ~location:i.info [ 2 ] in
       let*! ty, field = lookup_array_type ctx idx in
       if not field.mut then
         Error.immutable ctx.modul.diagnostics ~location:i.info "array";
@@ -4569,9 +4603,11 @@ let rec instruction_core ctx (i : _ Ast.Text.instr) =
         ~expected_source:(named_ref_null_source idx)
         (Ref { nullable = true; typ = Type ty })
   | ArrayLen ->
+      let* () = lint_nullable_access ctx ~location:i.info [ 0 ] in
       let* () = pop_known ctx loc (Ref { nullable = true; typ = Array }) in
       push_known (Some loc) I32
   | ArrayFill idx ->
+      let* () = lint_nullable_access ctx ~location:i.info [ 3 ] in
       let*! ty, field = lookup_array_type ctx idx in
       if not field.mut then
         Error.immutable ctx.modul.diagnostics ~location:i.info "array";
@@ -4586,6 +4622,7 @@ let rec instruction_core ctx (i : _ Ast.Text.instr) =
         ~expected_source:(named_ref_null_source idx)
         (Ref { nullable = true; typ = Type ty })
   | ArrayCopy (idx1, idx2) ->
+      let* () = lint_nullable_access ctx ~location:i.info [ 4; 2 ] in
       let*! ty1, field1 = lookup_array_type ctx idx1 in
       let*! ty2, field2 = lookup_array_type ctx idx2 in
       if not field1.mut then
@@ -4605,6 +4642,7 @@ let rec instruction_core ctx (i : _ Ast.Text.instr) =
         ~expected_source:(named_ref_null_source idx1)
         (Ref { nullable = true; typ = Type ty1 })
   | ArrayInitData (idx, idx') ->
+      let* () = lint_nullable_access ctx ~location:i.info [ 3 ] in
       let*! ty, field = lookup_array_type ctx idx in
       ignore (get_data ctx idx');
       if not field.mut then
@@ -4621,6 +4659,7 @@ let rec instruction_core ctx (i : _ Ast.Text.instr) =
         ~expected_source:(named_ref_null_source idx)
         (Ref { nullable = true; typ = Type ty })
   | ArrayInitElem (idx, idx') ->
+      let* () = lint_nullable_access ctx ~location:i.info [ 3 ] in
       let*! ty, field = lookup_array_type ctx idx in
       let*! ty', _ = get_elem ctx idx' in
       if not field.mut then

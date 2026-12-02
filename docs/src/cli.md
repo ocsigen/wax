@@ -254,6 +254,12 @@ server](#language-server)).
           without one, and is what the quick-fix `edit` writes. Shown by
           default. Wax-only: on Wasm input such a `ref.cast` is a
           `redundant-operation`.
+        - `nullable-access`: a field or array access through a nullable
+          reference (`p.x`, `a[i]`, `a.length()` and the other array methods
+          on a `&?T`), which traps if the reference is null. **Hidden by
+          default**, and in no group: enable it with
+          `-W nullable-access=warning` for code that should test every such
+          reference first.
         - `truncated-coverage`: path-sensitive validation gave up after too
           many conditional configurations. Shown by default.
         - `confusable-unicode` (group `correctness`): a string the module

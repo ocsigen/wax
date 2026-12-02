@@ -167,6 +167,20 @@ module Error = struct
          "This '&' combines a test, which is 0 or 1, with a value that can be \
           any number, so only the lowest bit of that value counts.")
 
+  (* A field or array access through a nullable reference. Mirrors the Wasm
+     validator's [Error.nullable_access]. *)
+  let nullable_access context ~location =
+    warn ~warning:Wax_utils.Warning.Nullable_access ~universal:true context
+      ~location
+      ~hint:
+        (text "Write" ++ Message.code "r!"
+         ++ text
+              "to make the check explicit, or get a non-nullable reference \
+               first, with a"
+         ++ Message.code "match" ++ text "or" ++ Message.code "br_on_null"
+        ^^ text ".")
+      (text "This access traps if the reference is null.")
+
   (* A call whose late operand (the function reference, table index or
      continuation, evaluated after the arguments) has a side effect, while an
      argument has one too or may trap. [location] is the late operand, [arg]
@@ -988,6 +1002,55 @@ let lint_condition ctx ?(is_while = false) (cond : _ Ast.instr) =
         Error.bitwise_condition ctx.diagnostics ~location:info ~value:a.info
           ~value_text:(text a)
   | _ -> ()
+
+(* [nullable-access]: in a typed function body, every field or array access
+   through a nullable reference, which traps if the reference is null. The
+   accesses are those that compile to [struct.get]/[set], [array.get]/[set],
+   [array.len] and the [fill]/[copy]/[init] array instructions, so the report
+   matches the Wasm validator's [lint_nullable_access], one per instruction. *)
+let lint_nullable_access ctx body =
+  (* Whether [e] is a nullable reference to a struct ([`Struct]), to an array
+     type ([`Array]), or to any array ([`Any_array], as [array.len] takes). The
+     null type [&?none] counts as a struct or an array type, so a [length()]
+     call on it is reported once, at the inner access. *)
+  let nullable kind (e : _ Ast.instr) =
+    match Option.map Cell.get (expression_type_opt e) with
+    | Some (Valtype { typ; _ }) -> (
+        match unalias ctx.type_context typ with
+        | Ref { nullable = true; typ = None_ } -> kind <> `Any_array
+        | Ref { nullable = true; typ = Array } -> kind = `Any_array
+        | Ref { nullable = true; typ = Type t | Exact t } -> (
+            (* A plain lookup: this is no reference to the type. *)
+            match Hashtbl.find_opt ctx.type_context.types.tbl t.desc with
+            | Some (_, def) -> (
+                match (def.typ, kind) with
+                | Struct _, `Struct | Array _, (`Array | `Any_array) -> true
+                | _ -> false)
+            | None -> false)
+        | _ -> false)
+    | _ -> false
+  in
+  let report (i : _ Ast.instr) =
+    Error.nullable_access ctx.diagnostics ~location:(snd i.info)
+  in
+  List.iter
+    (Ast_utils.iter_instr (fun (i : _ Ast.instr) ->
+         match i.desc with
+         | Call ({ desc = StructGet (r, m); _ }, args)
+           when List.mem m.desc [ "length"; "fill"; "copy"; "init" ]
+                && (nullable `Any_array r
+                   || m.desc = "copy"
+                      &&
+                      match args with
+                      | [ _; src; _; _ ] -> nullable `Array src
+                      | _ -> false) ->
+             report i
+         | (StructGet (r, _) | StructSet (r, _, _)) when nullable `Struct r ->
+             report i
+         | (ArrayGet (r, _) | ArraySet (r, _, _)) when nullable `Array r ->
+             report i
+         | _ -> ()))
+    body
 
 (* Report an eager-evaluation hazard in the [?:] branch [arm]; [select] is the
    location of the whole [?:] (for the secondary caret). *)

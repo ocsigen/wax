@@ -84,6 +84,11 @@ type t =
           [t]: it always succeeds, yet still runs a [ref.cast]. The ascription
           [(e : t)] states the type without one. Wax only; on Wasm input, such a
           [ref.cast] is a [Redundant_operation]. *)
+  | Nullable_access
+      (** A field or array access ([struct.get]/[set], [array.get]/[set]/[len]/
+          [fill]/[copy]/[init_*]) through a nullable reference: it traps if the
+          reference is null. Hidden by default, for code that wants every such
+          access tested first. *)
   | Redundant_operation
       (** An operation with no effect on its result: an arithmetic identity
           ([x + 0], [x * 1], [x << 0], …), an absorbing operand ([x * 0],

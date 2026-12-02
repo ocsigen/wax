@@ -1283,6 +1283,11 @@ fn get_x(p: &?point) -> i32 {
 }
 ```
 
+The hidden [`nullable-access`](cli.md#warnings) warning reports every access
+through a nullable reference, including `p.x` above, since `p` keeps its type
+`&?point` after the test. Writing `p!.x` makes the check explicit, and a
+`match` arm such as `q: &point => { … }` gives a non-nullable `q` to work with.
+
 ### Type Testing and Casting
 
 ```wax

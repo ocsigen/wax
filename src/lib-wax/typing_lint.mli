@@ -107,6 +107,13 @@ val lint_condition :
   Typing_env.module_context -> ?is_while:bool -> Ast.location Ast.instr -> unit
 (** Flag a branch/loop/[select] condition that is a constant literal. *)
 
+val lint_nullable_access :
+  Typing_env.module_context ->
+  (Infer.inferred_type Infer.Cell.t array * Ast.location) Ast.instr list ->
+  unit
+(** Report, in a typed function body, each field or array access through a
+    nullable reference ([nullable-access]), mirroring the Wasm validator. *)
+
 val lint_eager_select :
   Typing_env.module_context ->
   select:Ast.location ->

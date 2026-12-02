@@ -18,6 +18,7 @@ type t =
   | Call_order
   | Bitwise_condition
   | Upcast
+  | Nullable_access
   | Redundant_operation
   | Truncated_coverage
   | Naming_conflict
@@ -49,6 +50,7 @@ let all =
     Call_order;
     Bitwise_condition;
     Upcast;
+    Nullable_access;
     Redundant_operation;
     Truncated_coverage;
     Naming_conflict;
@@ -80,6 +82,7 @@ let name = function
   | Call_order -> "call-order"
   | Bitwise_condition -> "bitwise-condition"
   | Upcast -> "upcast"
+  | Nullable_access -> "nullable-access"
   | Redundant_operation -> "redundant-operation"
   | Truncated_coverage -> "truncated-coverage"
   | Naming_conflict -> "naming-conflict"
@@ -140,6 +143,9 @@ let description = function
       "A reference cast written with 'as' that always succeeds, since the \
        value's type is already a subtype of the target; it still runs a check, \
        where an ascription '(e : t)' would not."
+  | Nullable_access ->
+      "A field or array access through a nullable reference, which traps if \
+       the reference is null."
   | Redundant_operation ->
       "An operation with no effect on its result (an arithmetic identity, an \
        absorbing operand, identical operands, a self-assignment, or a \
@@ -171,8 +177,8 @@ let is_unnecessary = function
   | Unnecessary_mut | Shift_overflow | Constant_trap | Tautological_comparison
   | Constant_condition | Unused_result | Cast_always_fails | Eager_select
   | Precedence | Arm_fallthrough | Loop_runs_once | Call_order
-  | Bitwise_condition | Upcast | Redundant_operation | Truncated_coverage
-  | Naming_conflict | Reserved_word_rename | Generated_name
+  | Bitwise_condition | Upcast | Nullable_access | Redundant_operation
+  | Truncated_coverage | Naming_conflict | Reserved_word_rename | Generated_name
   | Compound_assignment | Field_punning | Redundant_annotation
   | Confusable_unicode ->
       false
@@ -219,11 +225,13 @@ type policy = t -> level
    redundant-operation lints are optimisation hints that are common in generated
    code, so all of these are hidden unless explicitly enabled with [-W];
    [bitwise-condition] too, as it cannot tell a flag variable holding 0 or 1
-   from any other value. Everything else is shown. *)
+   from any other value; and [nullable-access], an opt-in check for code that
+   wants every access through a nullable reference to be tested first.
+   Everything else is shown. *)
 let default_policy = function
   | Naming_conflict | Reserved_word_rename | Generated_name
   | Redundant_operation | Compound_assignment | Field_punning
-  | Redundant_annotation | Bitwise_condition ->
+  | Redundant_annotation | Bitwise_condition | Nullable_access ->
       Hidden
   | Unused_local | Unused_field | Unused_import | Unused_label | Unnecessary_mut
   | Shift_overflow | Constant_trap | Tautological_comparison

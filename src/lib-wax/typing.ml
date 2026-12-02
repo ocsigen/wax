@@ -13525,6 +13525,7 @@ let rec functions ctx fields =
              can now read their pinned cells; run them here, in this function, so
              they stay in source order among the other diagnostics. *)
           Typing_lint.flush_deferred_lints ctx;
+          if ctx.warn_unused then Typing_lint.lint_nullable_access ctx body;
           (* A local or label whose name starts with [_] is intentionally
              unused. *)
           if ctx.warn_unused then begin

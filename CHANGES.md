@@ -59,6 +59,9 @@ grammar keeps none, and both are versioned independently of the toolchain.
 
 ### Warnings
 
+- `nullable-access`, hidden by default: a field or array access through a
+  nullable reference, which traps if the reference is null. Turn it on with
+  `-W nullable-access=warning` to have every such access tested first.
 - `upcast`: a reference cast `e as t` where `e` already has type `t` or a
   subtype of it always succeeds, yet still runs a check. Shown by default,
   with a fix that writes the ascription `(e : t)` instead. It was part of

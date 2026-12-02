@@ -1,0 +1,7 @@
+type point = { x: mut i32 };
+type bytes = [mut i8];
+#[export = "get"] fn get(p: &?point) -> i32 { p.x }
+#[export = "set"] fn set(p: &?point) { p.x = 1; }
+#[export = "item"] fn item(a: &?bytes) -> i32 { a[0] as i32_u }
+#[export = "len"] fn len(a: &?array) -> i32 { a.length() }
+#[export = "copy"] fn copy(a: &bytes, b: &?bytes) { a.copy(0, b, 0, 1); }
