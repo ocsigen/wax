@@ -45,28 +45,40 @@ Struct fields are ordered according to the type
 Function arguments are before the function itself
 
   $ wax bad4.wax -f wasm -o /dev/null
-  Error: This expression occurs before a hole '_'.
+  Error:
+    This expression is evaluated before the hole '_', although it is written
+    after it.
    ──➤  bad4.wax:7:8
   5 │ 
   6 │ fn j () -> i32 {
   7 │   f; _(1);
     ·        ^
+    ·      ^ This hole stands for the function called, which is evaluated after the arguments.
   8 │ }
   9 │ 
+  Hint:
+    Bind that value to a local first, with 'let', and use the local in place of
+    the hole.
   [128]
 
 The same misplaced hole under `check` (which reports all errors instead of
 stopping at the first) is reported, not a crash:
 
   $ wax check bad4.wax
-  Error: This expression occurs before a hole '_'.
+  Error:
+    This expression is evaluated before the hole '_', although it is written
+    after it.
    ──➤  bad4.wax:7:8
   5 │ 
   6 │ fn j () -> i32 {
   7 │   f; _(1);
     ·        ^
+    ·      ^ This hole stands for the function called, which is evaluated after the arguments.
   8 │ }
   9 │ 
+  Hint:
+    Bind that value to a local first, with 'let', and use the local in place of
+    the hole.
   [128]
 
 Select condition is considered after the two branches

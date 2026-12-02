@@ -1,0 +1,7 @@
+rec {
+  type a = descriptor b { f: i32 };
+  type b = describes a { };
+}
+fn mk() -> &!b { mk() }
+fn val() -> i32 { 1 }
+fn d() { mk(); _ = { descriptor(_)| f: val() }; }

@@ -873,9 +873,39 @@ module Error = struct
            "A shortfall is how the hint says other, unlisted targets take the \
             remainder.")
 
-  let before_hole context ~location =
-    report context ~location
-      ((text "This expression occurs before a hole " ++ kw "_") ^^ text ".")
+  (* [late], when given, says why: the hole is in an operand WebAssembly takes
+     after the others ([`Callee] of a call through a function reference, the
+     [`Continuation] of a stack-switching method, the [`Descriptor] of a struct
+     allocation), at [operand]: [bare] when that operand is the hole itself. *)
+  let before_hole ?late context ~location =
+    match late with
+    | None ->
+        report context ~location
+          ((text "This expression occurs before a hole " ++ kw "_") ^^ text ".")
+    | Some (kind, operand, bare) ->
+        let what, others =
+          match kind with
+          | `Callee -> ("the function called", "the arguments")
+          | `Continuation -> ("the continuation", "the arguments")
+          | `Descriptor -> ("the descriptor", "the fields")
+        in
+        report context ~location
+          ~related:
+            [
+              {
+                Wax_utils.Diagnostic.location = operand;
+                message =
+                  text (if bare then "This hole stands for" else "This is")
+                  ++ text what
+                  ^^ (text ", which is evaluated after" ++ text others)
+                  ^^ text ".";
+              };
+            ]
+          ~hint:
+            ((text "Bind that value to a local first, with" ++ kw "let")
+            ^^ text ", and use the local in place of the hole.")
+          ((text "This expression is evaluated before the hole " ++ kw "_")
+          ^^ text ", although it is written after it.")
 
   let hole_in_control_operand context ~location ~construct ~role =
     report context ~location
@@ -5834,10 +5864,12 @@ let type_trailing_operand ctx run =
    its emission position — a call callee or [StructDesc] descriptor, emitted last
    but typed first for its type. [st.value_loc] must already reflect the operands
    emitted before it. *)
-let fold_operand ctx child node st =
+let fold_operand ctx ~late child node st =
   let st =
     if (not st.reported) && count_holes child > 0 && st.value_loc <> None then (
-      Error.before_hole ctx.diagnostics ~location:(Option.get st.value_loc);
+      Error.before_hole
+        ~late:(late, snd child.info, child.desc = Hole)
+        ctx.diagnostics ~location:(Option.get st.value_loc);
       { st with reported = true })
     else st
   in
@@ -7170,7 +7202,9 @@ and type_cont_method_call ctx i ~handlers recv (meth : Ast.ident) args =
           finish_switch ctx i ct tag l'
     in
     let st1, node = type_body { st with pending = front_pending } in
-    let st2 = fold_operand ctx recv' recv' { st1 with pending = [] } in
+    let st2 =
+      fold_operand ctx ~late:`Continuation recv' recv' { st1 with pending = [] }
+    in
     replay ();
     (st2, node)
 
@@ -7244,7 +7278,9 @@ and type_cont_construct_call ctx i func ns (name : Ast.ident) args =
           finish_cont_bind ctx i src ns (bound' @ [ c' ])
         in
         let st1, node = type_body { st with pending = front_pending } in
-        let st2 = fold_operand ctx c' c' { st1 with pending = [] } in
+        let st2 =
+          fold_operand ctx ~late:`Continuation c' c' { st1 with pending = [] }
+        in
         replay ();
         (st2, node)
   | _ -> (
@@ -10504,7 +10540,9 @@ and check_instruction_typed ctx expected (i : location instr) =
               return_expression i (StructDesc (d, List.rev fields')) result
         in
         let st1, node = type_body { st with pending = front_pending } in
-        let st2 = fold_operand ctx d d { st1 with pending = [] } in
+        let st2 =
+          fold_operand ctx ~late:`Descriptor d d { st1 with pending = [] }
+        in
         replay ();
         (st2, (node, construction_reinfer node))
   | StructDefaultDesc d ->
@@ -11292,7 +11330,7 @@ and type_indirect_call ctx i i' l =
         return_statement i (Call (i', l')) [| Cell.make Error |]
   in
   let st1, node = type_body { st with pending = front_pending } in
-  let st2 = fold_operand ctx i' i' { st1 with pending = [] } in
+  let st2 = fold_operand ctx ~late:`Callee i' i' { st1 with pending = [] } in
   replay ();
   (st2, node)
 

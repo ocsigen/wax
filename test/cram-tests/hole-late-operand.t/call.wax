@@ -1,0 +1,5 @@
+type cb = fn(i32) -> i32;
+fn pick() -> &cb { pick() }
+fn arg() -> i32 { 1 }
+fn f() -> i32 { pick(); _(arg()) }
+fn g() -> i32 { pick(); (_ as &cb)(arg()) }

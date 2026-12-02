@@ -1,0 +1,8 @@
+type ft1 = fn(i32) -> i32;
+type k1 = cont ft1;
+type ft0 = fn() -> i32;
+type k0 = cont ft0;
+fn mk() -> &k1 { mk() }
+fn arg() -> i32 { 1 }
+fn r() -> i32 { mk(); _.resume(arg()); }
+fn b() -> &k0 { mk(); k0::bind(arg(), _); }
