@@ -323,7 +323,7 @@ fn format_int(vs: &eq, d: i32, small: i32) -> &eq {
             }
         }
     }
-    let chars = uppercase?uppercase_hex_table:lowercase_hex_table;
+    let chars = uppercase ? uppercase_hex_table : lowercase_hex_table;
     s = [0; i];
     'write: loop {
         i -= 1;
@@ -350,7 +350,7 @@ fn format_int(vs: &eq, d: i32, small: i32) -> &eq {
         if i {
             s[0] = '0';
             if base == 16 {
-                s[1] = uppercase?'X':'x';
+                s[1] = uppercase ? 'X' : 'x';
             }
         }
     }

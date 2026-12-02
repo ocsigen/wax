@@ -149,7 +149,7 @@ fn caml_hexstring_of_float(v: &eq, vprec: &eq, vstyle: &eq) -> &eq {
                 d /u= 10;
                 br_if 'write d;
             }
-            s[len - 1] = exp >=s 0?'+':'-';
+            s[len - 1] = exp >=s 0 ? '+' : '-';
             s[i] = '0';
             s[i + 1] = 'x';
             s[i + 2] = (m >>u 52) as i32 + '0';
@@ -518,7 +518,7 @@ fn caml_parse_float(err_msg: &eq, v: &eq) -> &eq {
                         i += 1;
                         c = s[i] as i32_u;
                         if (c & 0xdf) == 'F' {
-                            return { f: negative?-inf:inf };
+                            return { f: negative ? -inf : inf };
                         }
                     }
                 }
@@ -548,7 +548,7 @@ fn caml_parse_float(err_msg: &eq, v: &eq) -> &eq {
                                         i += 1;
                                         c = s[i] as i32_u;
                                         if (c & 0xdf) == 'Y' {
-                                            return { f: negative?-inf:inf };
+                                            return { f: negative ? -inf : inf };
                                         }
                                     }
                                 }
@@ -801,7 +801,7 @@ fn caml_fma_float(vx: &eq, vy: &eq, vz: &eq) -> &eq {
         }
         'cont: do {
             br_if 'cont v7 >u 967;
-            y = (v3 ^ v5) >s -1?0x1p-1074:-0x1p-1074;
+            y = (v3 ^ v5) >s -1 ? 0x1p-1074 : -0x1p-1074;
             'cont2: do {
                 br_if 'cont2 v8 <u 3;
                 return { f: y + z };
@@ -812,9 +812,9 @@ fn caml_fma_float(vx: &eq, vy: &eq, vz: &eq) -> &eq {
             'label_11: do {
                 'label_12: do {
                     br_if 'label_12 v7 <u 3017;
-                    z = v8 >u 53?z * 0x1p-53:z;
-                    x = (v9 := v6 >u v4)?x * 0x1p-53:x;
-                    y = v9?y:y * 0x1p-53;
+                    z = v8 >u 53 ? z * 0x1p-53 : z;
+                    x = (v9 := v6 >u v4) ? x * 0x1p-53 : x;
+                    y = v9 ? y : y * 0x1p-53;
                     br 'label_11;
                 }
                 br_if 'label_10 v8 <u 1994;
@@ -831,10 +831,10 @@ fn caml_fma_float(vx: &eq, vy: &eq, vz: &eq) -> &eq {
                     }
                     'label_16: do {
                         br_if 'label_16 v6 <=u v4;
-                        x = v6 >u 53?x * 0x1p-53:x;
+                        x = v6 >u 53 ? x * 0x1p-53 : x;
                         br 'label_13;
                     }
-                    y = v4 >u 53?y * 0x1p-53:y;
+                    y = v4 >u 53 ? y * 0x1p-53 : y;
                 }
                 z *= 0x1p-53;
             }
@@ -855,9 +855,9 @@ fn caml_fma_float(vx: &eq, vy: &eq, vz: &eq) -> &eq {
                 y *= 0x1p-53;
                 br 'label_17;
             }
-            z = (v10 := v8 <u 219)?z * 0x1p108:z;
-            x = (v9 := v6 >u v4)?x * 0x1p108:x;
-            y = v9?y:y * 0x1p108;
+            z = (v10 := v8 <u 219) ? z * 0x1p108 : z;
+            x = (v9 := v6 >u v4) ? x * 0x1p108 : x;
+            y = v9 ? y : y * 0x1p108;
             v9 = 0;
             br 'label_1;
         }
@@ -894,14 +894,14 @@ fn caml_fma_float(vx: &eq, vy: &eq, vz: &eq) -> &eq {
                          + ((y := z - (v13 := (x := y + z) - y) + (y - (x - v13)))
                                 - (y := v11 + y))) == 0;
             br_if 'cont (v4 := y.to_bits()) as i32 & 1;
-            y = (((y < 0) ^ (z > 0)?1:-1) + v4).from_bits();
+            y = (((y < 0) ^ (z > 0) ? 1 : -1) + v4).from_bits();
         }
         y = x + y;
         'cont: do {
             br_if 'cont !v9;
             return { f: y * 0x1p53 };
         }
-        y = v10?y * 0x1p-108:y;
+        y = v10 ? y * 0x1p-108 : y;
     }
     { f: y };
 }

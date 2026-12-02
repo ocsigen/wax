@@ -23,19 +23,19 @@ against a concrete-arm select (an anchor), and never for an i32 op:
   $ wax -i wat -f wax --faithful m.wat
   fn shr_sel() {
       unreachable;
-      _ = (_ >>u (_?_:_) : i64);
+      _ = (_ >>u (_ ? _ : _) : i64);
   }
   fn cmp_sel() {
       unreachable;
-      _ = _ as i64 <s (_?_:_);
+      _ = _ as i64 <s (_ ? _ : _);
   }
   fn shr_i32() {
       unreachable;
-      _ = _ >>u (_?_:_);
+      _ = _ >>u (_ ? _ : _);
   }
   fn shr_anchor(x: i64, x_2: i64, x_3: i32) {
       unreachable;
-      _ = _ >>u (x_3?x:x_2);
+      _ = _ >>u (x_3 ? x : x_2);
   }
 
 Round-tripping back to Wasm recovers every op at its original width (the shift

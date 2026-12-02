@@ -12,7 +12,7 @@ vanishes.
 
   $ wax -i wat -f wax sel.wat
   fn f() -> i32 {
-      (1?4096 >>u 40:1) as i64 as i32;
+      (1 ? 4096 >>u 40 : 1) as i64 as i32;
   }
 
 The i64 select and the wrap survive the round trip (an all-i32 select would mask

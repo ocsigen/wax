@@ -52,7 +52,7 @@ fn caml_md5_chan(ch: &eq, vlen: &eq) -> &eq {
         }
     } else {
         while len : (len -= read) {
-            read = caml_getblock(ch, buf, 0, len <=u 4096?len:4096);
+            read = caml_getblock(ch, buf, 0, len <=u 4096 ? len : 4096);
             if !read {
                 caml_raise_end_of_file();
             }

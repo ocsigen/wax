@@ -206,12 +206,12 @@ has); with both operands `null` the join is the floating `&?none` and it is kept
   $ wax select-one-null.wat -f wax
   type t = { };
   fn f(c: i32, z: &?t) {
-      let x = c?null:z;
+      let x = c ? null : z;
   }
   $ wax select-both-null.wat -f wax
   type t = { };
   fn f(c: i32, z: &?t) {
-      let x: &?t = c?null:null;
+      let x: &?t = c ? null : null;
       x = z;
   }
 

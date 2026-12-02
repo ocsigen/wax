@@ -344,7 +344,7 @@ untyped:
   >     unreachable))
   > WAT
   $ wax -i wat -f wax pushblk.wat -o pushblk.wax && sed -n '3p;12,15p' pushblk.wax
-      _?_:_;
+      _ ? _ : _;
       do (&?extern) {
           _ = _;
       }
@@ -498,7 +498,7 @@ the reader's ordinary pin is sound:
   >     unreachable))
   > WAT
   $ wax -i wat -f wax radeq.wat -o radeq.wax && grep '==' radeq.wax
-      _ = (_ : &?none) == (_?_:_) as &?eq;
+      _ = (_ : &?none) == (_ ? _ : _) as &?eq;
   $ wax radeq.wax -f wat | grep -coE 'ref.eq'; wax radeq.wax -f wat | grep -c 'i32.eq\b'
   1
   0

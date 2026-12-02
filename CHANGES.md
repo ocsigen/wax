@@ -52,6 +52,11 @@ grammar keeps none, and both are versioned independently of the toolchain.
   unsigned when nothing else gave it a type, yet was rejected where an `i32`
   was expected. Code relying on that default needs the cast added.
 
+### Command line
+
+- `wax format` and conversion to Wax now write a conditional with spaces,
+  `c ? a : b`, as the documentation does, instead of `c?a:b`.
+
 ### Warnings
 
 - `upcast`: a reference cast `e as t` where `e` already has type `t` or a

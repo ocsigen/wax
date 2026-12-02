@@ -150,8 +150,8 @@
             len -= buffer_size;
             pos += buffer_size;
             let continued = len >u buffer_size;
-            write_to_buffer(s, pos, continued?buffer_size:len);
-            s' = append_string(s', read_string_stream(continued?buffer_size:len, continued));
+            write_to_buffer(s, pos, continued ? buffer_size : len);
+            s' = append_string(s', read_string_stream(continued ? buffer_size : len, continued));
             br_if 'loop continued;
         }
         s';

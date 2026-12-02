@@ -57,7 +57,7 @@ fn string_compare(p1: &eq, p2: &eq) -> i32 {
     let s2 = p2 as &bytes;
     let l1 = s1.length();
     let l2 = s2.length();
-    let len = l1 <=u l2?l1:l2;
+    let len = l1 <=u l2 ? l1 : l2;
     let i = 0;
     while i <s len : (i += 1) {
         let c1 = s1[i] as i32_u;

@@ -245,7 +245,7 @@ fn caml_int64_format(vs: &eq, vd: &eq) -> &eq {
             }
         }
     }
-    let chars = uppercase?uppercase_hex_table:lowercase_hex_table;
+    let chars = uppercase ? uppercase_hex_table : lowercase_hex_table;
     s = [0; i];
     'write: loop {
         i -= 1;
@@ -272,7 +272,7 @@ fn caml_int64_format(vs: &eq, vd: &eq) -> &eq {
         if i {
             s[0] = '0';
             if base == 16 {
-                s[1] = uppercase?'X':'x';
+                s[1] = uppercase ? 'X' : 'x';
             }
         }
     }

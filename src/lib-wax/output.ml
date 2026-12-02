@@ -1544,11 +1544,15 @@ let rec instr prec pp (i : _ instr) =
   | Select (i1, i2, i3) ->
       box pp ~indent:indent_level (fun () ->
           instr Comparison pp i1;
-          cut pp ();
+          (* Spaced like a binary operator: a break may come before [?] and
+             [:], a plain blank after them. *)
+          space pp ();
           operator pp "?";
+          Wax_utils.Printer.string pp.base.printer " ";
           instr Assignement pp i2;
-          cut pp ();
+          space pp ();
           operator pp ":";
+          Wax_utils.Printer.string pp.base.printer " ";
           instr Assignement pp i3)
   | Null -> keyword pp "null"
 

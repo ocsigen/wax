@@ -25,10 +25,10 @@ fixes the convert on its own, so it gets no pin (no noise on the default path).
   $ wax -i wat -f wax --faithful m.wat
   fn sel_nulls() -> &?extern {
       unreachable;
-      (0?null:null) as &?any as &?extern;
+      (0 ? null : null) as &?any as &?extern;
   }
   fn sel_conc(x: &?any, x_2: &?any, x_3: i32) -> &?extern {
-      (x_3?x:x_2) as &?extern;
+      (x_3 ? x : x_2) as &?extern;
   }
 
 Both keep `extern.convert_any` across the round trip (the adaptive select of nulls

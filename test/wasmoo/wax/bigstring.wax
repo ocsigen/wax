@@ -135,22 +135,22 @@ fn caml_bigstring_memcmp(s1: &eq, vpos1: &eq, s2: &eq, vpos2: &eq, vlen: &eq) ->
             if xored & 0xFF {
                 c1 = w1 & 0xFF;
                 c2 = w2 & 0xFF;
-                return c1 <u c2?-1 as &i31:1 as &i31;
+                return c1 <u c2 ? -1 as &i31 : 1 as &i31;
             }
             if xored & 0xFF00 {
                 c1 = w1 >>u 8 & 0xFF;
                 c2 = w2 >>u 8 & 0xFF;
-                return c1 <u c2?-1 as &i31:1 as &i31;
+                return c1 <u c2 ? -1 as &i31 : 1 as &i31;
             }
             if xored & 0xFF0000 {
                 c1 = w1 >>u 16 & 0xFF;
                 c2 = w2 >>u 16 & 0xFF;
-                return c1 <u c2?-1 as &i31:1 as &i31;
+                return c1 <u c2 ? -1 as &i31 : 1 as &i31;
             }
             // Must be byte 3
             c1 = w1 >>u 24;
             c2 = w2 >>u 24;
-            return c1 <u c2?-1 as &i31:1 as &i31;
+            return c1 <u c2 ? -1 as &i31 : 1 as &i31;
         }
     }
     // Handle remaining 0-3 bytes
@@ -160,7 +160,7 @@ fn caml_bigstring_memcmp(s1: &eq, vpos1: &eq, s2: &eq, vpos2: &eq, vlen: &eq) ->
             c2 = dv_get_ui8(v2, pos2 + i);
             i += 1;
             br_if 'loop c1 == c2;
-            return c1 <u c2?-1 as &i31:1 as &i31;
+            return c1 <u c2 ? -1 as &i31 : 1 as &i31;
         }
     }
     0 as &i31;
@@ -195,22 +195,22 @@ fn caml_bigstring_memcmp_string(s1: &eq, vpos1: &eq, vs2: &eq, vpos2: &eq, vlen:
             if xored & 0xFF {
                 c1 = w1 & 0xFF;
                 c2 = w2 & 0xFF;
-                return c1 <u c2?-1 as &i31:1 as &i31;
+                return c1 <u c2 ? -1 as &i31 : 1 as &i31;
             }
             if xored & 0xFF00 {
                 c1 = w1 >>u 8 & 0xFF;
                 c2 = w2 >>u 8 & 0xFF;
-                return c1 <u c2?-1 as &i31:1 as &i31;
+                return c1 <u c2 ? -1 as &i31 : 1 as &i31;
             }
             if xored & 0xFF0000 {
                 c1 = w1 >>u 16 & 0xFF;
                 c2 = w2 >>u 16 & 0xFF;
-                return c1 <u c2?-1 as &i31:1 as &i31;
+                return c1 <u c2 ? -1 as &i31 : 1 as &i31;
             }
             // Must be byte 3
             c1 = w1 >>u 24;
             c2 = w2 >>u 24;
-            return c1 <u c2?-1 as &i31:1 as &i31;
+            return c1 <u c2 ? -1 as &i31 : 1 as &i31;
         }
     }
     // Handle remaining 0-3 bytes
@@ -220,7 +220,7 @@ fn caml_bigstring_memcmp_string(s1: &eq, vpos1: &eq, vs2: &eq, vpos2: &eq, vlen:
             c2 = s2[pos2 + i] as i32_u;
             i += 1;
             br_if 'loop c1 == c2;
-            return c1 <u c2?-1 as &i31:1 as &i31;
+            return c1 <u c2 ? -1 as &i31 : 1 as &i31;
         }
     }
     0 as &i31;

@@ -21,10 +21,10 @@ A concrete select fixes the type on its own, so the default path prunes the pin
   memory m: i32 [1];
   fn dead() -> i32 {
       unreachable;
-      (_?_:_) as &?i31 as i32_s;
+      (_ ? _ : _) as &?i31 as i32_s;
   }
   fn live(x: i32) -> i32 {
-      (x?1 as &i31:2 as &i31) as i32_s;
+      (x ? 1 as &i31 : 2 as &i31) as i32_s;
   }
 
 The dead-code select keeps its inner `as &?i31` (load-bearing); the concrete live

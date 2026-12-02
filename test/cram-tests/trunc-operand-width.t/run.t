@@ -37,8 +37,8 @@ load-bearing exactly there, and only there:
   >   (func (export "concrete") (param $x i32) (result i32)
   >     local.get $x f32.convert_i32_u i32.trunc_f32_u))
   > WAT
-  $ wax -i wat -f wax --faithful conv.wat | grep -oE '\(0\?_:_\) as i32|_ as i32 as f32_u|x as f32_u'
-  (0?_:_) as i32
+  $ wax -i wat -f wax --faithful conv.wat | grep -oE '\(0 \? _ : _\) as i32|_ as i32 as f32_u|x as f32_u'
+  (0 ? _ : _) as i32
   _ as i32 as f32_u
   x as f32_u
 

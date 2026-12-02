@@ -561,7 +561,7 @@ const no_arg = "";
             m.load32(tm, offset: 20) as &i31,
             m.load32(tm, offset: 24) as &i31,
             m.load32(tm, offset: 28) as &i31,
-            (m.load32(tm, offset: 32)?1:0) as &i31,
+            (m.load32(tm, offset: 32) ? 1 : 0) as &i31,
         ];
     }
 }
@@ -1802,7 +1802,7 @@ type flags = [i16];
                 path_addr,
                 path_len,
                 flags >>u 4 & 0xF,
-                (flags & 3) == 3?0x860007e:flags & 2?0x860007c:0x820003e,
+                (flags & 3) == 3 ? 0x860007e : flags & 2 ? 0x860007c : 0x820003e,
                 0,
                 flags >>u 8,
                 buffer,
@@ -1883,7 +1883,7 @@ fn get_fd_offset(fd: i32) -> &fd_offset {
         let iovs_len = 1;
         let written: i32;
         while len >u 0 : (len -= n) {
-            let numbytes = len >u IO_BUFFER_SIZE?IO_BUFFER_SIZE:len;
+            let numbytes = len >u IO_BUFFER_SIZE ? IO_BUFFER_SIZE : len;
             blit_substring_to_memory(buffer, s, pos, numbytes);
             m.store32(iovs, numbytes, offset: 4);
             let res = fd_write(fd, iovs, iovs_len, nwritten);
@@ -1913,7 +1913,7 @@ fn get_fd_offset(fd: i32) -> &fd_offset {
         buffer += 12;
         m.store32(iovs, buffer);
         let iovs_len = 1;
-        let numbytes = len >u IO_BUFFER_SIZE?IO_BUFFER_SIZE:len;
+        let numbytes = len >u IO_BUFFER_SIZE ? IO_BUFFER_SIZE : len;
         blit_substring_to_memory(buffer, s, pos, numbytes);
         m.store32(iovs, numbytes, offset: 4);
         let res = fd_write(fd, iovs, iovs_len, nwritten);
@@ -1963,7 +1963,7 @@ fn get_fd_offset(fd: i32) -> &fd_offset {
         let written: i32;
         'loop: loop {
             if len >u 0 {
-                let numbytes = len >u IO_BUFFER_SIZE?IO_BUFFER_SIZE:len;
+                let numbytes = len >u IO_BUFFER_SIZE ? IO_BUFFER_SIZE : len;
                 blit_substring_to_memory(buffer, buf, pos, numbytes);
                 m.store32(iovs, numbytes, offset: 4);
                 let res = fd_write(fd, iovs, iovs_len, nwritten);
@@ -2023,7 +2023,7 @@ fn get_fd_offset(fd: i32) -> &fd_offset {
         }
         let written: i32;
         while len >u 0 : (len -= n) {
-            let numbytes = len >u IO_BUFFER_SIZE?IO_BUFFER_SIZE:len;
+            let numbytes = len >u IO_BUFFER_SIZE ? IO_BUFFER_SIZE : len;
             caml_blit_bytes_to_dataview(s, pos, buf_view, 0, numbytes);
             let n: i32;
             try_legacy {
@@ -2064,7 +2064,7 @@ fn get_fd_offset(fd: i32) -> &fd_offset {
         }
         let n: i32;
         if len >u 0 {
-            let numbytes = len >u IO_BUFFER_SIZE?IO_BUFFER_SIZE:len;
+            let numbytes = len >u IO_BUFFER_SIZE ? IO_BUFFER_SIZE : len;
             caml_blit_bytes_to_dataview(s, pos, buf_view, 0, numbytes);
             try_legacy {
                 n =
@@ -2265,7 +2265,7 @@ const out_channel_of_descr = "out_channel_of_descr";
 const in_channel_of_descr = "in_channel_of_descr";
 
 fn channel_of_descr_name(out: i32) -> &eq {
-    out?out_channel_of_descr:in_channel_of_descr;
+    out ? out_channel_of_descr : in_channel_of_descr;
 }
 
 #[if(wasi)]

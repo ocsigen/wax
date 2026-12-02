@@ -12,14 +12,14 @@ on re-parse, so the conversion round-trips.
       0;
   }
   fn arg(c: i32) -> i32 {
-      g(c?{ f: 1 }:{ f: 2 });
+      g(c ? { f: 1 } : { f: 2 });
   }
   fn bound(c: i32) -> &s {
-      let x: &s = c?{ f: 3 }:{ f: 4 };
+      let x: &s = c ? { f: 3 } : { f: 4 };
       x;
   }
   fn body(c: i32) -> &s {
-      c?{ f: 5 }:{ f: 6 };
+      c ? { f: 5 } : { f: 6 };
   }
 
 The dropped names round-trip: re-reading the Wax above re-resolves each bare

@@ -12,7 +12,7 @@ join_value_types. Regression: found by the differential-validation fuzzer.
   $ wax -i wat -f wax sli.wat
   #[export]
   fn f(x: i32) -> i64 {
-      x?5793170017578347395:1;
+      x ? 5793170017578347395 : 1;
   }
 
 And it round-trips back to valid wasm:

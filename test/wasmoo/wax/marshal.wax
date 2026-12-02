@@ -303,8 +303,8 @@ fn readfloat(s: &intern_state, code: i32) -> f64 {
 
 fn readfloats(s: &intern_state, code: i32, len: i32) -> &eq {
     code =
-        (code == CODE_DOUBLE_ARRAY8_BIG) | (code == CODE_DOUBLE_ARRAY32_BIG)?CODE_DOUBLE_BIG
-            :CODE_DOUBLE_LITTLE;
+        (code == CODE_DOUBLE_ARRAY8_BIG) | (code == CODE_DOUBLE_ARRAY32_BIG) ? CODE_DOUBLE_BIG
+            : CODE_DOUBLE_LITTLE;
     let dest: &float_array = [0; len];
     let i: i32;
     while i <u len : (i += 1) {

@@ -476,8 +476,8 @@ fn double_to_float16(f: f64) -> i32 {
     let o: i32;
     if x >=u 0x47800000 {
         o =
-            x >u 0x7f800000?0x7E00 // NaN
-                :0x7C00; // infinity
+            x >u 0x7f800000 ? 0x7E00 // NaN
+                : 0x7C00; // infinity
     } else {
         if x <u 0x38800000 {
             o = (x.from_bits() + 0.5).to_bits() - 0x3f000000;
@@ -856,7 +856,7 @@ fn caml_ba_get_size(dim: &int_array) -> i32 {
 }
 
 fn caml_ba_size_per_element(kind: i32) -> i32 {
-    (kind == 7) | ((kind == 10) | (kind == 11))?2:1;
+    (kind == 7) | ((kind == 10) | (kind == 11)) ? 2 : 1;
 }
 
 #[export]
@@ -1719,7 +1719,7 @@ fn caml_ba_compare(v1: &eq, v2: &eq, total: i32) -> i32 {
         i1 = b1.ba_dim[i];
         i2 = b2.ba_dim[i];
         if i1 != i2 {
-            return i1 <u i2?-1:1;
+            return i1 <u i2 ? -1 : 1;
         }
     }
     let view1 = b1.ba_view;

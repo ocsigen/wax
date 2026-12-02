@@ -30,7 +30,7 @@ typed (reference) select, not an untyped one:
   #[export]
   fn f(x: i32) -> &?any {
       unreachable;
-      x?_:_!!;
+      x ? _ : _!!;
   }
   $ wax -i wat -f wax sel.wat -o sel.wax && wax -i wax -f wasm sel.wax -o /dev/null --validate
 
@@ -46,6 +46,6 @@ hierarchy, rather than resolving to the default any-hierarchy `&none`:
   #[export]
   fn f(x: i32) -> &?func {
       unreachable;
-      x?_:_!!;
+      x ? _ : _!!;
   }
   $ wax -i wat -f wax fsel.wat -o fsel.wax && wax -i wax -f wasm fsel.wax -o /dev/null --validate

@@ -367,7 +367,7 @@ fn convert_flag_list(tbl: &open_flags, vflags: &eq) -> i32 {
                 path_1,
                 path_2,
                 flags >>u 4 & 0xF,
-                flags & 2?0x860007c:0x820003e,
+                flags & 2 ? 0x860007c : 0x820003e,
                 0,
                 flags >>u 8,
                 buffer,

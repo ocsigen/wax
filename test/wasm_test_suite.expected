@@ -111,7 +111,7 @@ from wasm:
 Wax type-checking should have failed (type mismatch):
   type t = fn();
   fn f(r: &t) {
-      _ = (1 : i32)?r:r;
+      _ = (1 : i32) ? r : r;
   }
 from wasm:
   (type $t (func))
@@ -120,7 +120,7 @@ from wasm:
   )
 Wax type-checking should have failed (type mismatch):
   fn f(r: &?func) {
-      _ = (1 : i32)?r:r;
+      _ = (1 : i32) ? r : r;
   }
 from wasm:
   (func $type-funcref-implicit (param $r funcref)
@@ -128,7 +128,7 @@ from wasm:
   )
 Wax type-checking should have failed (type mismatch):
   fn f(r: &?extern) {
-      _ = (1 : i32)?r:r;
+      _ = (1 : i32) ? r : r;
   }
 from wasm:
   (func $type-externref-implicit (param $r externref)

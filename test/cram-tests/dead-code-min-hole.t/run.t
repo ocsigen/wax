@@ -18,6 +18,6 @@ the other's type, so it decompiles and round-trips:
   $ wax -i wat -f wax f.wat
   fn f() -> f64 {
       unreachable;
-      (_ as f64).min(586924054?_:_);
+      (_ as f64).min(586924054 ? _ : _);
   }
   $ wax -i wat -f wax f.wat -o f.wax && wax -i wax -f wasm f.wax -o /dev/null --validate

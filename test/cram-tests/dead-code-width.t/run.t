@@ -88,15 +88,15 @@ an i32 op or an anchored operand):
   }
   fn sel_i64() -> i64 {
       unreachable;
-      _?_ as i64:_;
+      _ ? _ as i64 : _;
   }
   fn sel_f32() -> f32 {
       unreachable;
-      _?_ as f32:_;
+      _ ? _ as f32 : _;
   }
   fn sel_i32() -> i32 {
       unreachable;
-      _?_:_;
+      _ ? _ : _;
   }
   fn ref_eq() {
       unreachable;

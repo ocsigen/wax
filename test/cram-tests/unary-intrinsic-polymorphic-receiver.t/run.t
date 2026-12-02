@@ -17,7 +17,7 @@ determine the type". Regression: found by the differential-validation fuzzer.
   #[export]
   fn f() {
       unreachable;
-      _ = (_?_:_).floor();
+      _ = (_ ? _ : _).floor();
   }
 
 And it round-trips back to valid wasm:

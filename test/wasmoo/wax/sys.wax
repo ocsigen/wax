@@ -401,7 +401,7 @@ const Win32 = "Win32";
 
 #[export]
 fn caml_sys_get_config(&eq) -> &eq {
-    [block|0 as &i31, on_windows?Win32:Unix, 32 as &i31, 0 as &i31];
+    [block|0 as &i31, on_windows ? Win32 : Unix, 32 as &i31, 0 as &i31];
 }
 
 #[if(wasi)]

@@ -103,11 +103,11 @@ finding.
   }
   fn isnull_sel() -> i32 {
       unreachable;
-      !((1?_:_) as &?any);
+      !((1 ? _ : _) as &?any);
   }
   fn const_sel() {
       unreachable;
-      0?_:(0x0p+0 : f32);
+      0 ? _ : (0x0p+0 : f32);
       unreachable;
   }
   fn blockparam_backing() -> i32 {
