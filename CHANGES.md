@@ -10,6 +10,9 @@ grammar keeps none, and both are versioned independently of the toolchain.
 
 ### Language
 
+- `~x` is the bitwise complement of an integer, as in C: `~5` is `-6`.
+  WebAssembly has no complement instruction, so `~x` compiles to `x ^ -1`,
+  and converting a WebAssembly module now shows `x ^ -1` as `~x`.
 - A struct subtype must keep the names its supertype gives the inherited
   fields: `type b: a = { y: i32 }` where `a` is `{ x: i32 }` is now an error,
   so a field has one name in all the subtypes of a type and `v.x` names it

@@ -261,7 +261,7 @@
     7x Expecting a value type.
     2x Expecting an address type.
     3x Expecting an attribute expression.
-   64x Expecting an expression.
+   65x Expecting an expression.
    12x Expecting an identifier.
     1x Expecting an index expression or case labels.
     1x Expecting an index expression.

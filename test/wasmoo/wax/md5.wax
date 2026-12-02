@@ -79,7 +79,7 @@ fn hh(a: i32, b: i32, c: i32, d: i32, x: i32, s: i32, t: i32) -> i32 {
 }
 
 fn ii(a: i32, b: i32, c: i32, d: i32, x: i32, s: i32, t: i32) -> i32 {
-    xx(c ^ (b | d ^ -1), a, b, x, s, t);
+    xx(c ^ (b | ~d), a, b, x, s, t);
 }
 
 fn get_32(s: &bytes, p: i32) -> i32 {

@@ -1359,6 +1359,10 @@ parse: FN IDENT LBRACE THROW_REF UNREACHABLE
 
 Expecting an expression.
 
+parse: FN IDENT LBRACE TILDE UNREACHABLE
+
+Expecting an expression.
+
 parse: FN IDENT LBRACE TRY IDENT WHILE
 
 Expecting a block.

@@ -184,13 +184,6 @@ that recovery skips over many tokens to resynchronize past is never turned into 
     ·     ^
   3 │     nop;
   4 │ }
-  Error: Unexpected character '~'.
-   ──➤  garbage.wax:2:9
-  1 │ fn f() {
-  2 │     @ ! ~ junk tokens more junk here
-    ·         ^
-  3 │     nop;
-  4 │ }
   [128]
 
 The two tiers above are derived by the recovery driver. A third tier is

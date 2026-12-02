@@ -5254,7 +5254,7 @@ let rec defaulting_tree ?(holes_only = false) (i : _ instr) =
   (* The operators whose result type IS their operands': a pin on the result
      grounds them. A comparison or [!] yields i32 whatever its operands, and a
      cast fixes its own type, so neither continues the tree. *)
-  | UnOp ({ Annot.desc = Neg | Pos; _ }, a) -> defaulting_tree a
+  | UnOp ({ Annot.desc = Neg | Pos | BitNot; _ }, a) -> defaulting_tree a
   | BinOp
       ( {
           Annot.desc =
@@ -7571,7 +7571,10 @@ and type_arith ctx i =
       let ty =
         match Cell.get typ with
         | Error -> (
-            match op.desc with Not -> i32_cell | Neg | Pos -> Cell.make Number)
+            match op.desc with
+            | Not -> i32_cell
+            | Neg | Pos -> Cell.make Number
+            | BitNot -> Cell.make Int)
         | Unknown -> (
             match op.desc with
             | Not -> i32_cell
@@ -7586,6 +7589,10 @@ and type_arith ctx i =
                    while the result is pinned to another width, an incoherent
                    negation that lowers to [i32.sub] annotated as that width. *)
                 Cell.set typ Number;
+                typ
+            | BitNot ->
+                (* Width-preserving like [-e], but integers only. *)
+                Cell.set typ Int;
                 typ)
         | _ -> (
             match op.desc with
@@ -7615,6 +7622,16 @@ and type_arith ctx i =
                     Error.expression_type_mismatch ctx.diagnostics
                       ~location:(snd i'.info) ~provided:typ
                       ~expected:(Cell.make Number));
+                typ
+            | BitNot ->
+                (* [~e] is [e ^ -1]: an integer of [e]'s own width. *)
+                (match Cell.get typ with
+                | Valtype { internal = I32 | I64; _ } | Int | LargeInt -> ()
+                | Number -> Cell.set typ Int
+                | _ ->
+                    Error.expression_type_mismatch ctx.diagnostics
+                      ~location:(snd i'.info) ~provided:typ
+                      ~expected:(Cell.make Int));
                 typ)
       in
       if ctx.warn_unused then Typing_lint.lint_redundant_unop ctx op i';
@@ -13007,7 +13024,7 @@ and constant_instruction ctx i =
     when ns.desc = Simd.free_namespace
          && Simd.const_shape_of_name (Simd.free_full name.desc) <> None ->
       false
-  | UnOp ({ desc = Neg | Not; _ }, _)
+  | UnOp ({ desc = Neg | Not | BitNot; _ }, _)
   | BinOp
       ( {
           desc =

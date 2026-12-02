@@ -192,6 +192,7 @@ let rec token_rec ctx lexbuf =
   | "." -> DOT
   | ".." -> DOTDOT
   | "!" -> BANG
+  | "~" -> TILDE
   | "+" -> PLUS
   | "++" -> PLUSPLUS
   | "+=" -> PLUSEQUAL

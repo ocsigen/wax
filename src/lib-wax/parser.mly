@@ -27,6 +27,7 @@
 %token DOT "."
 %token DOTDOT ".."
 %token BANG "!"
+%token TILDE "~"
 %token PLUS "+"
 %token PLUSPLUS "++"
 %token PLUSEQUAL "+="
@@ -1247,6 +1248,7 @@ plaininstr:
 | o = "!" i = expression { unop $sloc o $loc(o) Not i } %prec prec_unary
 | o = "+" i = expression { unop $sloc o $loc(o) Pos i } %prec prec_unary
 | o = "-" i = expression { unop $sloc o $loc(o) Neg i } %prec prec_unary
+| o = "~" i = expression { unop $sloc o $loc(o) BitNot i } %prec prec_unary
 | i = expression "!" { with_loc $sloc (NonNull i) }
 | i1 = expression "[" i2 = index_expression "]" "=" i3 = expression
   { with_loc $sloc (ArraySet (i1, i2, i3)) }

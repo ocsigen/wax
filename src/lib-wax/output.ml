@@ -433,7 +433,8 @@ let binop op =
   | Ge (Some Signed) -> ">=s"
   | Ge (Some Unsigned) -> ">=u"
 
-let unop op = match op with Neg -> "-" | Pos -> "+" | Not -> "!"
+let unop op =
+  match op with Neg -> "-" | Pos -> "+" | Not -> "!" | BitNot -> "~"
 
 type prec =
   | Instruction

@@ -308,7 +308,7 @@
         },
         {
           "name": "keyword.operator.bitwise.wax",
-          "match": "<<|>>[su]?|&|\\||\\^"
+          "match": "<<|>>[su]?|&|\\||\\^|~"
         },
         {
           "name": "keyword.operator.reference.wax",

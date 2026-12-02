@@ -68,7 +68,7 @@ let swap_binop : binop -> binop = function
   | Gt _ -> Ge None
   | Ge _ -> Gt None
 
-let swap_unop = function Neg -> Not | Pos -> Neg | Not -> Pos
+let swap_unop = function Neg -> Not | Pos -> Neg | Not -> Pos | BitNot -> Neg
 
 (* Operators with a compound-assignment form, used to promote a plain assignment
    into a compound one. All of [swap_binop]'s outputs on these stay in the set. *)

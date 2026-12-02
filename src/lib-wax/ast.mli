@@ -57,7 +57,7 @@ val member_type : (ident * subtype, location) annotated -> subtype
 type signage = Wax_wasm.Ast.signage = Signed | Unsigned
 
 (** Unary operators. *)
-type unop = Neg | Pos | Not
+type unop = Neg | Pos | Not | BitNot
 
 (** Binary operators. *)
 type binop =

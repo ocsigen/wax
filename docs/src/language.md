@@ -360,11 +360,14 @@ identity, not a numeric comparison.
 -x          // Negate
 +x          // Positive (no-op for integers)
 !x          // Logical not / is_null for references
+~x          // Bitwise complement (integers)
 ```
 
 Unlike Rust, `!` on an integer is *logical* not, not bitwise complement: it
 yields `1` for `0` and `0` for any non-zero value (Wasm's `eqz`), so `!5` is
-`0`, not `-6`. For a bitwise complement, write `x ^ -1`.
+`0`, not `-6`. For a bitwise complement, write `~x`, as in C: `~5` is `-6`.
+WebAssembly has no complement instruction, so `~x` compiles to `x ^ -1`, and
+the decompiler shows `x ^ -1` as `~x`.
 
 ### Operator Precedence
 
@@ -382,7 +385,7 @@ The ordering follows **Rust's** for every operator the two share (Wax adds
 | Precedence | Operators | Associativity |
 |------------|-----------|---------------|
 | highest | `.field` &nbsp; `f(…)` &nbsp; `[…]` (field, call, index) | left |
-|  | `-x` &nbsp; `+x` &nbsp; `!x` (unary) | n/a |
+|  | `-x` &nbsp; `+x` &nbsp; `!x` &nbsp; `~x` (unary) | n/a |
 |  | `as` &nbsp; `is` (cast, test) | left |
 |  | `*` &nbsp; `/` &nbsp; `/s` &nbsp; `/u` &nbsp; `%s` &nbsp; `%u` | left |
 |  | `+` &nbsp; `-` | left |

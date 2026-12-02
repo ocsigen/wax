@@ -936,7 +936,12 @@ let lint_redundant_unop ctx (op : (Ast.unop, location) Ast.annotated)
          && match e.Ast.desc with Ast.Int _ -> false | _ -> true ->
       Error.redundant_operation ctx.diagnostics ~location:op.info
         (Wax_utils.Message.text "This operation has no effect on its result.")
-  | Neg | Pos | Not -> ()
+  (* [~e] lowers to [e ^ -1], so the validator sees the [0 ^ x] identity when
+     [e] is a constant zero. Nothing folds here, so a bare [~0] counts too. *)
+  | Ast.BitNot when int_operand_value e = Some 0L ->
+      Error.redundant_operation ctx.diagnostics ~location:op.info
+        (Wax_utils.Message.text "This operation has no effect on its result.")
+  | Neg | Pos | Not | BitNot -> ()
 
 (* A branch, loop, or [select] condition that is a constant literal, so it
    always takes the same path. [is_while] excludes the idiomatic infinite loop

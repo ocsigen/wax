@@ -440,7 +440,11 @@ and gen_num t d : Ast.location Ast.instr =
     nl (Ast.BinOp (Ast.no_loc op, gen u (d - 1), gen u (d - 1)))
   in
   let ternary () = nl (Ast.Select (gen I32 (d - 1), gen t (d - 1), flit ())) in
-  let neg () = nl (Ast.UnOp (Ast.no_loc Ast.Neg, gen t (d - 1))) in
+  (* On an integer, half the time the complement [~e] instead of [-e]. *)
+  let neg () =
+    let op = if is_int t && rnd 2 = 0 then Ast.BitNot else Ast.Neg in
+    nl (Ast.UnOp (Ast.no_loc op, gen t (d - 1)))
+  in
   (* Extract a lane of the matching shape from a v128 (produces this scalar). *)
   let extract () =
     let shp =

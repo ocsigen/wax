@@ -1842,6 +1842,14 @@ and instruction_desc ret ctx (i : _ Wax_lang.Ast.instr) :
           let zero = folded loc (Const (I64 "0")) [] in
           let sub = Text.BinOp (I64 Sub) in
           folded loc sub (zero @ instruction ret ctx a)
+      (* [~a] is [a ^ -1], with the constant on the right so that
+         [From_wasm] recovers it. *)
+      | BitNot, (Some I32 | None) ->
+          let ones = folded loc (Const (I32 "-1")) [] in
+          folded loc (BinOp (I32 Xor)) (instruction ret ctx a @ ones)
+      | BitNot, Some I64 ->
+          let ones = folded loc (Const (I64 "-1")) [] in
+          folded loc (BinOp (I64 Xor)) (instruction ret ctx a @ ones)
       | Neg, Some F32 -> folded loc (UnOp (F32 Neg)) (instruction ret ctx a)
       | Neg, Some F64 -> folded loc (UnOp (F64 Neg)) (instruction ret ctx a)
       | Not, (Some I32 | None) ->

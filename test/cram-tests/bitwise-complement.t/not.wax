@@ -1,0 +1,8 @@
+#[export = "a"]
+fn a(x: i32) -> i32 { ~x }
+#[export = "b"]
+fn b(x: i64) -> i64 { ~x }
+#[export = "c"]
+fn c(x: i32, y: i32) -> i32 { x & ~(y + 1) }
+#[export = "d"]
+fn d(x: i32) -> i64 { ~x as i64_s }

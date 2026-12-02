@@ -1359,7 +1359,7 @@ let rec forget_expected (i : _ Ast.instr) : _ Ast.instr =
           a,
           b ) ->
         Ast.BinOp (op, forget_expected a, forget_expected b)
-    | Ast.UnOp (({ Ast.desc = Neg | Pos; _ } as op), a) ->
+    | Ast.UnOp (({ Ast.desc = Neg | Pos | BitNot; _ } as op), a) ->
         Ast.UnOp (op, forget_expected a)
     (* A [select]'s arms share its result type; its condition does not. *)
     | Ast.Select (c, a, b) ->
@@ -3297,6 +3297,44 @@ let int_bin_op ctx (i0 : _ Src.instr) sz (op : Src.int_bin_op) =
        states it, so record it. *)
     Stack.push 1 (expect I32 (with_loc (BinOp (op_loc i0.info op, e1, e2))))
   in
+  (* [x ^ -1] is [~x], which [To_wasm] lowers back to the same [x], constant
+     [-1], [xor] sequence. Only a [-1] on the right: [-1 ^ x] would come back
+     with its operands swapped. The constant is matched by value, as WAT text
+     may spell it [0xffffffff]. Like the [symbol] arithmetic above, the result
+     records the opcode's width, and stays flexible when [x] is (the constant
+     always is). *)
+  let bit_not_or_xor () =
+    let all_ones (e : _ Ast.instr) =
+      let value s =
+        let s = String.concat "" (String.split_on_char '_' s) in
+        Int64.of_string_opt
+          (if String.starts_with ~prefix:"0x" s then s else "0u" ^ s)
+      in
+      match e.desc with
+      | Int s -> (
+          match (sz, value s) with
+          | `I32, Some v -> v = 0xFFFF_FFFFL
+          | _, Some v -> v = -1L
+          | _, None -> false)
+      | UnOp ({ desc = Neg; _ }, { desc = Int s; _ }) -> value s = Some 1L
+      | _ -> false
+    in
+    let* o2 = Stack.try_pop_tagged in
+    let* o1 = Stack.try_pop_tagged in
+    let* e1 = pin_crossed_ref_hole ctx (inttype sz) ~bare o1 in
+    let* e2 = pin_crossed_ref_hole ctx (inttype sz) ~bare o2 in
+    let width =
+      match (o1, o2) with
+      | Some (_, Some _), Some (_, Some _) -> arith
+      | _ -> None
+    in
+    let desc : _ Ast.instr_desc =
+      match o2 with
+      | Some _ when all_ones e2 -> UnOp (op_loc i0.info Ast.BitNot, e1)
+      | _ -> BinOp (op_loc i0.info Ast.Xor, e1, e2)
+    in
+    Stack.push_num width (expect (inttype sz) (with_loc desc))
+  in
   (* [rotl]/[rotr]: result width = receiver width, so it carries the receiver's
      flexibility (the count arg is pinned by the method once the receiver fixes
      it). Like [clz], an erasing consumer then pins it back to the receiver. *)
@@ -3315,7 +3353,7 @@ let int_bin_op ctx (i0 : _ Src.instr) sz (op : Src.int_bin_op) =
   | Rem s -> symbol arith (Rem s)
   | And -> symbol arith And
   | Or -> symbol arith Or
-  | Xor -> symbol arith Xor
+  | Xor -> bit_not_or_xor ()
   | Shl -> symbol arith Shl
   | Shr s -> symbol arith (Shr s)
   | Rotl -> meth "rotl"

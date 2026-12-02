@@ -1,0 +1,4 @@
+const g: i32 = ~1;
+fn f(x: f64) -> f64 { ~x }
+#[export = "z"]
+fn z() -> i32 { ~0 }

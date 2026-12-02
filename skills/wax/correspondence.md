@@ -241,6 +241,7 @@ Binary and unary operations use standard mathematical operators. Signedness is o
 | `i32.and` / `i64.and` | `&` |
 | `i32.or` / `i64.or` | `\|` |
 | `i32.xor` / `i64.xor` | `^` |
+| `i32.xor` / `i64.xor` with `-1` as second operand | `~x` (bitwise complement) |
 | `i32.shl` / `i64.shl` | `<<` |
 | `i32.shr_s` / `i64.shr_s` | `>>s` |
 | `i32.shr_u` / `i64.shr_u` | `>>u` |

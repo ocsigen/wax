@@ -61,7 +61,7 @@ let member_name (m : (ident * subtype, location) annotated) = fst m.desc
 let member_type (m : (ident * subtype, location) annotated) = snd m.desc
 
 type signage = Wax_wasm.Ast.signage = Signed | Unsigned
-type unop = Neg | Pos | Not
+type unop = Neg | Pos | Not | BitNot
 
 type binop =
   | Add
