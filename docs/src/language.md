@@ -1245,6 +1245,21 @@ null            // Null reference (requires type context)
 ref!            // Assert non-null (trap if null)
 ```
 
+A field or element access takes a nullable reference as it is, with no `!`:
+`p.x`, `p.x = v`, `arr[i]`, `arr.length()` and the other array methods accept a
+`&?point` or a `&?bytes` directly. Like `ref!`, they trap if the reference is
+null, so the type `&?T` does not protect you from a null access. To handle
+null without trapping, test for it first:
+
+```wax,check
+type point = { x: i32, y: i32 };
+
+fn get_x(p: &?point) -> i32 {
+    if !p { return 0; }
+    p.x;
+}
+```
+
 ### Type Testing and Casting
 
 ```wax
@@ -1343,6 +1358,9 @@ explicit `as i32_s` (sign-extend) or `as i32_u` (zero-extend) cast; there is no
 implicit widening. Storing to a packed field needs no cast, as the value is
 truncated to the field width.
 
+`p` may be a nullable reference (`&?point`): the access then traps if `p` is
+null (see [Null Check](#null-check)).
+
 ## Arrays
 
 ### Definition
@@ -1389,6 +1407,9 @@ arr.init(seg, idx, src_idx, count)    // fill from a passive data/element segmen
 An element may be a packed storage type (`i8` or `i16`), like `bytes` above.
 As with a [packed struct field](#field-access), reading one needs an explicit
 `as i32_s`/`as i32_u` cast, while storing needs none.
+
+As with struct fields, `arr` may be a nullable reference (`&?bytes`), and every
+access and method above traps if it is null (see [Null Check](#null-check)).
 
 ## Recursive and Subtyped Types
 
