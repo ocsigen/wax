@@ -2048,9 +2048,9 @@ let int_un_op ~faithful i0 sz (op : Src.int_un_op) =
      byte-identical over the corpus and by fuzz/drop-width.sh), and this is kept
      for the two things it does that the reconciliation cannot:
      - a source module the validator would REJECT keeps its ill-typedness visible:
-       without the cast, [(0 as i32) as i64_s_strict] re-reads as an integer
-       extend — a different, well-typed program — instead of a truncation whose
-       operand is not a float (the spec suite asserts that Wax typing mirrors Wasm
+       without the cast, [(0 as i32) as i64_s] re-reads as an integer extend — a
+       different, well-typed program — instead of a truncation whose operand is
+       not a float (the spec suite asserts that Wax typing mirrors Wasm
        validation on such a module, see test/wasm_test_suite.expected);
      - it keeps the [eqz] special case below matchable ([sz] is [i32] there, so no
        cast is added and the [BinOp] shape shows through).
@@ -2096,21 +2096,25 @@ let int_un_op ~faithful i0 sz (op : Src.int_un_op) =
                with_loc (BinOp (op_loc i0.info Ast.Ne, e1, e2))
            | _ -> with_loc (UnOp (op_loc i0.info Ast.Not, operand)))
        | Trunc (f, signage) ->
-           (* The operand is a float of [f]'s width, NOT [floattype sz] ([sz] is the
-           integer *result* size — wrong for e.g. [i32.trunc_f64], whose operand
-           is f64 not f32). Unlike the trunc's own [as int] cast (which fixes the
-           *result* width), nothing here pins the *source* float width, so an
-           inlined operand must carry it explicitly: a bare float literal
-           re-defaults to f64 (so an f32 source drifts), and an integer-valued
-           float const prints as a bare integer that re-defaults to i32 (so even
-           an f64 source drifts) — both silently changing which inputs trap. Pin
-           it with a cast, as [Reinterpret] does; [simplify] drops the pin again
-           when the operand already settles on [fty] (a plain f64 literal). *)
+           (* The trapping truncation is the method [x.trunc_i32_s()] and the
+           like. The receiver is a float of [f]'s width, NOT [floattype sz] ([sz]
+           is the integer *result* size — wrong for e.g. [i32.trunc_f64], whose
+           operand is f64 not f32). The method name fixes the *result* width but
+           not the *source* float width, so an inlined receiver must carry it
+           explicitly: a bare float literal re-defaults to f64 (so an f32 source
+           drifts), and an integer-valued float const prints as a bare integer
+           that re-defaults to i32 (so even an f64 source drifts) — both silently
+           changing which inputs trap. Pin it with a cast, as [Reinterpret] does;
+           [simplify] drops the pin again when the receiver already settles on
+           [fty] (a plain f64 literal). *)
            let fty : Ast.valtype = match f with `F32 -> F32 | `F64 -> F64 in
-           cast_to (Signedtype { typ = sz; signage; strict = true }) (pin fty)
+           method_call (pin fty)
+             (Printf.sprintf "trunc_%s_%s"
+                (match sz with `I32 -> "i32" | _ -> "i64")
+                (match signage with Signed -> "s" | Unsigned -> "u"))
        | TruncSat (f, signage) ->
            let fty : Ast.valtype = match f with `F32 -> F32 | `F64 -> F64 in
-           cast_to (Signedtype { typ = sz; signage; strict = false }) (pin fty)
+           cast_to (Signedtype { typ = sz; signage }) (pin fty)
        | Reinterpret ->
            (* [to_bits]/[from_bits] are the one method pair whose result width is
               NOT their receiver's (they cross the int/float divide), so a pin on
@@ -2133,7 +2137,7 @@ let int_un_op ~faithful i0 sz (op : Src.int_un_op) =
            non-constant i64 operand is already i64-typed, so [pin] is a no-op and
            [simplify] leaves the wrap. *)
            cast_to
-             (Signedtype { typ = sz; signage = Signed; strict = false })
+             (Signedtype { typ = sz; signage = Signed })
              (cast_to (Valtype (inttype `I32)) (pin (inttype `I64)))
        | ExtendS `_8 -> method_call (e (inttype sz)) "extend8_s"
        | ExtendS `_16 -> method_call (e (inttype sz)) "extend16_s")
@@ -2651,9 +2655,7 @@ let float_un_op i0 sz (op : Src.float_un_op) =
        | Sqrt -> method_call (e (floattype sz)) "sqrt"
        | Convert (sz', signage) ->
            let ity = inttype (sz' :> [ `I32 | `I64 | `F32 | `F64 ]) in
-           cast_to
-             (Signedtype { typ = sz; signage; strict = false })
-             (pin_src ity (e ity))
+           cast_to (Signedtype { typ = sz; signage }) (pin_src ity (e ity))
        | Reinterpret ->
            (* As [int_un_op]'s [Reinterpret]: the bits methods cross the int/float
               divide, so no pin on the result can reach the receiver. *)
@@ -3838,9 +3840,7 @@ and instruction_desc ctx (i : _ Src.instr) : unit Stack.t =
                      (Sequence.get (fst (struct_fields ctx type_name)) f)))
               e
         | Some signage ->
-            expect I32
-              (with_loc
-                 (Cast (e, Signedtype { typ = `I32; signage; strict = false }))))
+            expect I32 (with_loc (Cast (e, Signedtype { typ = `I32; signage }))))
   | StructSet (t, f) ->
       let type_name = idx ctx `Type t in
       let name = Sequence.get (fst (struct_fields ctx type_name)) f in
@@ -3892,9 +3892,7 @@ and instruction_desc ctx (i : _ Src.instr) : unit Stack.t =
                    array_element_value_type ctx (idx ctx `Type t)))
               e
         | Some signage ->
-            expect I32
-              (with_loc
-                 (Cast (e, Signedtype { typ = `I32; signage; strict = false }))))
+            expect I32 (with_loc (Cast (e, Signedtype { typ = `I32; signage }))))
   | ArraySet t ->
       let* e3 = Stack.pop in
       let* e2 = Stack.pop in
@@ -3981,7 +3979,7 @@ and instruction_desc ctx (i : _ Src.instr) : unit Stack.t =
            (with_loc
               (Cast
                  ( type_hole_src (Ref { nullable = true; typ = I31 }) e,
-                   Signedtype { typ = `I32; signage; strict = false } ))))
+                   Signedtype { typ = `I32; signage } ))))
   | I64ExtendI32 signage ->
       (* Source is i32; a dead-code hole is pinned [(_ as i32)] so the widen
          survives (a bare [_ as i64_s] drops the [extend_i32_s]). *)
@@ -3989,9 +3987,7 @@ and instruction_desc ctx (i : _ Src.instr) : unit Stack.t =
       Stack.push 1
         (expect I64
            (with_loc
-              (Cast
-                 ( type_hole_src I32 e,
-                   Signedtype { typ = `I64; signage; strict = false } ))))
+              (Cast (type_hole_src I32 e, Signedtype { typ = `I64; signage }))))
   | I32WrapI64 ->
       (* Width eraser: [i32.wrap_i64 (4096 >>u 40)] is 0, but a bare [4096 >>u 40]
          re-defaults to i32 and the shift count masks to 8, yielding 16 (a LIVE
@@ -4767,8 +4763,7 @@ and instruction_desc ctx (i : _ Src.instr) : unit Stack.t =
          i64_s] = [i64.load8_s]) the cast is part of the load's own surface —
          the record for the whole sits on the cast node below. *)
       let cast typ e =
-        with_loc
-          (Ast.Cast (contextual e, Signedtype { typ; signage; strict = false }))
+        with_loc (Ast.Cast (contextual e, Signedtype { typ; signage }))
       in
       let result =
         match (size, result_ty) with
@@ -4868,9 +4863,7 @@ and instruction_desc ctx (i : _ Src.instr) : unit Stack.t =
                the whole lands on the cast node ([push_num] below). *)
             let cast typ e =
               with_loc
-                (Ast.Cast
-                   ( contextual e,
-                     Signedtype { typ; signage = Unsigned; strict = false } ))
+                (Ast.Cast (contextual e, Signedtype { typ; signage = Unsigned }))
             in
             match (w, t) with
             | _, `I32 -> cast `I32 call

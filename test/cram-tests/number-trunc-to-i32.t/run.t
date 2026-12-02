@@ -19,7 +19,7 @@ signed conversion.) Regression: found by the differential-validation fuzzer.
   #[export]
   fn f() -> i32 {
       unreachable;
-      (-(_ * _) : f32) as i32_s_strict;
+      (-(_ * _) : f32).trunc_i32_s();
   }
 
 And it round-trips back to valid wasm:

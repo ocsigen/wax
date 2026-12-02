@@ -18,7 +18,8 @@ A committed float cast to an integer with a plain cast (no signedness):
   2 │ 
   Hint:
     Write 'as i32_s' for a signed result, or 'as i32_u' for an unsigned one.
-    Both saturate when the float is out of range; add '_strict' to trap instead.
+    Both saturate when the float is out of range; to trap instead, call
+    'trunc_i32_s()' or 'trunc_i32_u()'.
   [128]
 
 A committed integer cast to a float with a plain cast:

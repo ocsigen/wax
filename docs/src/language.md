@@ -499,15 +499,17 @@ x as f64_s      // Convert a signed integer to float
 x as f64_u      // Convert an unsigned integer to float
 x as i32_s      // Truncate float to signed int, saturating
 x as i32_u      // Truncate float to unsigned int, saturating
-x as i32_s_strict  // Truncate float to signed int, trapping
+x.trunc_i32_s() // Truncate float to signed int, trapping
 x.to_bits()     // Reinterpret float as int
 x.from_bits()   // Reinterpret int as float
 ```
 
 Converting between integers and floats, or from `i32` to `i64`, needs a
-signedness: a `_s` (signed) or `_u` (unsigned) suffix on the target type. It
-says whether the value is taken as signed or unsigned, and that holds for both
-the source and the result. For an `i32` `x` holding `-1`:
+signedness: a `_s` (signed) or `_u` (unsigned) suffix on the target type. The
+suffix is the signedness of the integer side of the conversion, not a property
+of the target type: `x as f64_u` reads the integer `x` as unsigned (there is no
+unsigned float), and `f as i32_u` produces an unsigned integer. From `i32` to
+`i64`, it says how the source is extended. For an `i32` `x` holding `-1`:
 
 - `x as f64_s` is `-1.0`, and `x as f64_u` is `4294967295.0`;
 - `x as i64_s` is `-1`, and `x as i64_u` is `4294967295`.
@@ -517,11 +519,11 @@ the exception: `5 as f64` is the constant `5.0`.
 
 Converting a float to an integer rounds toward zero, then saturates: NaN
 becomes 0, and a value out of range becomes the smallest or largest value of
-the target type. Add `_strict`, as in `as i32_s_strict`, to trap instead, like
-WebAssembly's `trunc` instructions. For an unsigned target, any value of `-1`
-or below is out of range: if `f` is `-3.7`, `f as i32_u` is 0 and
-`f as i32_u_strict` traps. A value between `-1` and 0, such as `-0.5`, rounds
-to 0 and is in range, so both forms give 0.
+the target type. To trap instead, like WebAssembly's `trunc` instructions, call
+`f.trunc_i32_s()`, `f.trunc_i32_u()`, `f.trunc_i64_s()` or `f.trunc_i64_u()`.
+For an unsigned target, any value of `-1` or below is out of range: if `f` is
+`-3.7`, `f as i32_u` is 0 and `f.trunc_i32_u()` traps. A value between `-1` and
+0, such as `-0.5`, rounds to 0 and is in range, so both forms give 0.
 
 ### Type Ascription
 

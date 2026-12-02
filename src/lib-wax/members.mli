@@ -21,9 +21,11 @@ type member_candidate = {
 type method_result =
   | Same
   | Reinterpret
-      (** A value method's result type relative to its receiver: [Same] type, or
+  | Fixed of string
+      (** A value method's result type relative to its receiver: [Same] type,
           the equal-width opposite numeric family ([i32]<->[f32],
-          [i64]<->[f64]), as [from_bits] / [to_bits] reinterpret. *)
+          [i64]<->[f64]), as [from_bits] / [to_bits] reinterpret, or a [Fixed]
+          type whatever the receiver, as [trunc_i32_s] returns an [i32]. *)
 
 type value_method = {
   vm_name : string;

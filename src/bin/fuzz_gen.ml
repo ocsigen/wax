@@ -276,10 +276,7 @@ let field_get () =
 let rec cast t d : Ast.location Ast.instr =
   let sgn = if rnd 2 = 0 then Ast.Signed else Ast.Unsigned in
   let signedto tt src =
-    nl
-      (Ast.Cast
-         ( gen src (d - 1),
-           Ast.Signedtype { typ = tt; signage = sgn; strict = false } ))
+    nl (Ast.Cast (gen src (d - 1), Ast.Signedtype { typ = tt; signage = sgn }))
   in
   let valto vt src = nl (Ast.Cast (gen src (d - 1), Ast.Valtype vt)) in
   match t with
@@ -485,9 +482,7 @@ and gen_num t d : Ast.location Ast.instr =
      [as iN_u] cast (narrow load). *)
   let atomic () =
     let cast_u e typ =
-      nl
-        (Ast.Cast
-           (e, Ast.Signedtype { typ; signage = Ast.Unsigned; strict = false }))
+      nl (Ast.Cast (e, Ast.Signedtype { typ; signage = Ast.Unsigned }))
     in
     if t = I64 then
       if rnd 2 = 0 then
@@ -514,9 +509,7 @@ and gen_num t d : Ast.location Ast.instr =
   let i31get () =
     let sgn = if rnd 2 = 0 then Ast.Signed else Ast.Unsigned in
     nl
-      (Ast.Cast
-         ( gen I31 (d - 1),
-           Ast.Signedtype { typ = `I32; signage = sgn; strict = false } ))
+      (Ast.Cast (gen I31 (d - 1), Ast.Signedtype { typ = `I32; signage = sgn }))
   in
   (* Test a reference against a concrete type ([e is &point]) -> i32. *)
   let reftest () =

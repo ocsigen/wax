@@ -36,6 +36,7 @@ let error_count src =
 let result_type recv (m : Members.value_method) =
   match m.vm_result with
   | Members.Same -> recv
+  | Members.Fixed t -> t
   | Members.Reinterpret -> (
       match recv with
       | "i32" -> "f32"

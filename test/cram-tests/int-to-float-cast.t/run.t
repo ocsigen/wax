@@ -46,7 +46,7 @@ literal, round-trip. Regression: found by the WAT-mutation fuzzer.
   (func $f (result i64) (i64.trunc_sat_f64_s (f64.const 4294967296)))
 
 So the truncation of an out-of-range float const round-trips: it decompiles to
-`<big> as iNN_*_strict` (the const rendered as a large integer literal) and that
+`(<big>).trunc_iNN_*()` (the const rendered as a large integer literal) and that
 must recompile. Regression: a ROUNDTRIP failure found by the WAT-mutation fuzzer.
 
   $ printf '(module (func (result i32) (i32.trunc_f64_u (f64.const -4294967296))))\n' > rt.wat

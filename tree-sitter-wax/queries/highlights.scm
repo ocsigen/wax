@@ -79,8 +79,8 @@
 ((primitive_type (identifier) @type.builtin)
   (#any-of? @type.builtin
     "i32" "i64" "f32" "f64" "v128" "i8" "i16"
-    "i32_s" "i32_u" "i32_s_strict" "i32_u_strict"
-    "i64_s" "i64_u" "i64_s_strict" "i64_u_strict"
+    "i32_s" "i32_u"
+    "i64_s" "i64_u"
     "f32_s" "f32_u" "f64_s" "f64_u"))
 
 (type_identifier) @type

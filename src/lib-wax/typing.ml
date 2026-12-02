@@ -807,7 +807,21 @@ module Error = struct
                (text "A reference to type" ++ name x ++ text "is written"
                 ++ kw ("&" ^ x.desc)
                ^^ text ".")
-           else did_you_mean suggestions)
+           else
+             match x.desc with
+             (* The conversion targets once written [as i32_s_strict]. *)
+             | ( "i32_s_strict" | "i32_u_strict" | "i64_s_strict"
+               | "i64_u_strict" ) as t ->
+                 let base = String.sub t 0 5 in
+                 Some
+                   (text
+                      "A conversion that traps when the float is out of range \
+                       is written as a method:"
+                    ++ kw ("f.trunc_" ^ base ^ "()")
+                   ^^ text ". The conversion"
+                      ++ kw ("as " ^ base)
+                      ++ text "saturates instead.")
+             | _ -> did_you_mean suggestions)
         (name x ++ text "is not a value type or a type alias.")
 
   let alias_as_heap_type context ~location x =
@@ -1406,8 +1420,11 @@ module Error = struct
               ++ text "for a signed result, or"
               ++ spell "_u"
               ++ text "for an unsigned one. Both saturate when"
-              ++ text "the float is out of range; add"
-              ++ kw "_strict" ++ text "to trap instead."
+              ++ text "the float is out of range; to trap instead, call"
+              ++ kw ("trunc_" ^ t ^ "_s()")
+              ++ text "or"
+              ++ kw ("trunc_" ^ t ^ "_u()")
+              ^^ text "."
           | `Extend ->
               text "Write" ++ spell "_s" ++ text "to sign-extend, or"
               ++ spell "_u" ++ text "to zero-extend."
@@ -2107,12 +2124,8 @@ let reserved_type_names =
     "i16" (* the packed storage types *);
     "i32_s";
     "i32_u";
-    "i32_s_strict";
-    "i32_u_strict";
     "i64_s";
     "i64_u";
-    "i64_s_strict";
-    "i64_u_strict";
     "f32_s";
     "f32_u";
     "f64_s";
@@ -2916,9 +2929,9 @@ let signed_cast ctx ty ty' =
       _ ) ->
       false
   (* A bare float literal carries the abstract [Float]; default it to its
-     canonical f64 (like the concrete [F32 | F64] arms above) so a strict cast on
-     it — e.g. [1.5 as i64_s_strict], the [i64.trunc_f64_s] a decompiled
-     [f64.const] produces — type-checks instead of being rejected as float. *)
+     canonical f64 (like the concrete [F32 | F64] arms above) so a cast on it
+     — e.g. [1.5 as i64_s], the [i64.trunc_sat_f64_s] a decompiled [f64.const]
+     produces — type-checks instead of being rejected as float. *)
   | Float, (`I32 | `I64) ->
       Cell.set ty (Valtype f64_valtype);
       true
@@ -5207,21 +5220,22 @@ let is_mgmt_method m =
 
 (* No-argument instruction methods written as a call on a value, [x.sqrt()]:
    the integer and float unary operators, the [to_bits]/[from_bits] reinterpret
-   casts, and [arr.length()]. They are parsed as [Call (StructGet …, [])] and
+   casts, the trapping truncations [trunc_i32_s] and the like, and
+   [arr.length()]. They are parsed as [Call (StructGet …, [])] and
    kept in that form so they print back with their parentheses. *)
 let is_unary_method m =
   match m with
   | "clz" | "ctz" | "popcnt" | "extend8_s" | "extend16_s" | "abs" | "ceil"
   | "floor" | "trunc" | "nearest" | "sqrt" | "to_bits" | "from_bits" | "length"
-    ->
+  | "trunc_i32_s" | "trunc_i32_u" | "trunc_i64_s" | "trunc_i64_u" ->
       true
   | _ -> false
 
 (* The instruction methods whose result has the width of their RECEIVER: the
    integer and float unary operators plus the two-operand rotates and float
    pairs, as opposed to those that fix a width of their own ([to_bits]/
-   [from_bits], whose result is the receiver's bit width in the other family, and
-   [length]). A cast on such a call's RESULT propagates back through it to the
+   [from_bits], whose result is the receiver's bit width in the other family, the
+   truncations [trunc_i32_s] and the like, and [length]). A cast on such a call's RESULT propagates back through it to the
    receiver — which is how a width pin on [(5).clz()] makes it an [i64.clz], the
    very mechanism [From_wasm] relies on when it tags a method result with its
    receiver's flexibility. Used by {!defaulting_tree}. *)
@@ -7809,8 +7823,6 @@ and type_cast ?(pin = false) ctx i =
             | _ -> None)
         | _ -> None
       in
-      if ctx.warn_unused then
-        Typing_lint.lint_conversion ctx ~location:i.info typ i';
       (* When converting from Wasm, fuse two casts whose inserted intermediate
          type is superfluous (only when [ctx.simplify]); [to_wasm] re-expands
          each single cast to the same instructions:
@@ -7868,8 +7880,8 @@ and type_cast ?(pin = false) ctx i =
       in
       let i', typ =
         match (typ, i'.desc) with
-        | ( Signedtype { typ = `I64; signage = s2; strict = false },
-            Cast (e, Signedtype { typ = `I32; signage = s1; strict = false }) )
+        | ( Signedtype { typ = `I64; signage = s2 },
+            Cast (e, Signedtype { typ = `I32; signage = s1 }) )
           when ctx.simplify && s1 = s2 && (is_packed_read e || is_ref e) ->
             (e, typ)
         | ( Signedtype { typ = `I32; _ },
@@ -9959,6 +9971,25 @@ and type_unary_intrinsic_call ctx i func recv (meth : Ast.ident) =
     | Valtype { typ = I64; _ }, "from_bits" -> Some f64_cell
     | Valtype { typ = F32; _ }, "to_bits" -> Some i32_cell
     | Valtype { typ = F64; _ }, "to_bits" -> Some i64_cell
+    (* The trapping truncations: a float receiver, of either width, and the
+       integer result the name gives. An abstract numeric receiver is a float
+       here, as for the float unary operators below. *)
+    | ( ((Number | Float | Unknown | LargeInt | Valtype { typ = F32 | F64; _ })
+         as ty'),
+        (("trunc_i32_s" | "trunc_i32_u" | "trunc_i64_s" | "trunc_i64_u") as m) )
+      ->
+        if ty' = Number || ty' = Unknown || ty' = LargeInt then
+          Cell.set ty Float;
+        let target, signage =
+          match m with
+          | "trunc_i32_s" -> (`I32, Signed)
+          | "trunc_i32_u" -> (`I32, Unsigned)
+          | "trunc_i64_s" -> (`I64, Signed)
+          | _ -> (`I64, Unsigned)
+        in
+        if ctx.warn_unused then
+          Typing_lint.lint_conversion ctx ~location:i.info ~target ~signage recv;
+        Some (if target = `I32 then i32_cell else i64_cell)
     (* An abstract numeric receiver (e.g. a bare float literal whose redundant
        cast [simplify] dropped) defaults like any other operation: [to_bits] on a
        [Float] is f64->i64, [from_bits] on an integer is i32->f32 (or i64->f64

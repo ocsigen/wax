@@ -272,14 +272,14 @@ let is_pure_binary_method = function
   | _ -> false
 
 (* Whether a cast is total (never traps), so discarding its result is pointless.
-   A [strict] float-to-int conversion lowers to [trunc] (traps out of range); its
-   saturating form and every numeric widen/narrow/convert is total. A reference
+   A float-to-int conversion written with [as] saturates ([trunc_sat]), and every
+   numeric widen/narrow/convert is total; the trapping [trunc] is a method
+   ([f.trunc_i32_s()]), not a cast. A reference
    cast ([as &T]) may trap and is conservatively treated as non-total (the
    never-trapping [extern.convert_any] is spelled the same way but not
    distinguished here). Mirrors the Wasm validator's [classify]. *)
 let rec cast_is_total ctx = function
-  | Ast.Signedtype { typ; strict; _ } -> (
-      match typ with `F32 | `F64 -> true | `I32 | `I64 -> not strict)
+  | Ast.Signedtype _ -> true
   | Valtype (I32 | I64 | F32 | F64) -> true
   (* An alias, as the type it stands for; one that stands for none (an error,
      already reported) is taken to be a reference type, which may trap. *)
@@ -788,7 +788,7 @@ let round_to_f32 f = Int32.float_of_bits (Int32.bits_of_float f)
 (* The float value of a constant operand, looking through a leading sign and a
    demote/promote to a float type. The latter matters because a constant [f32]
    has no literal suffix, so the decompiler prints it as [<lit> as f32] — a
-   trapping conversion's constant operand ([<big> as f32 as i32_u_strict]) then
+   trapping conversion's constant operand ([(<big> as f32).trunc_i32_u()]) then
    hides behind that [as f32]. Round through the demote so the folded value is
    the one the conversion actually sees. *)
 let rec float_operand_value i =
@@ -821,16 +821,13 @@ let float_conversion_traps target signage f =
     | `I64, Signed -> t < -.pow2 63 || t >= pow2 63
     | `I64, Unsigned -> t < 0. || t >= pow2 64
 
-(* A trapping float-to-integer conversion ([e as i32_s] and the like — the
-   [strict] cast forms lower to [trunc], which traps, rather than [trunc_sat])
-   of a constant float that is out of the target range: it always traps. *)
-let lint_conversion ctx ~location typ operand =
-  match typ with
-  | Signedtype { typ = (`I32 | `I64) as target; signage; strict = true } -> (
-      match float_operand_value operand with
-      | Some f when float_conversion_traps target signage f ->
-          Error.conversion_out_of_range ctx.diagnostics ~location
-      | _ -> ())
+(* A trapping float-to-integer conversion ([f.trunc_i32_s()] and the like,
+   which lower to [trunc], unlike the saturating [as i32_s]) of a constant float
+   that is out of the target range: it always traps. *)
+let lint_conversion ctx ~location ~target ~signage operand =
+  match float_operand_value operand with
+  | Some f when float_conversion_traps target signage f ->
+      Error.conversion_out_of_range ctx.diagnostics ~location
   | _ -> ()
 
 (* Whether two operands are the same pure read (a local or global [get]), so the

@@ -84,7 +84,8 @@ let is_mgmt_method m =
 let is_unary_op_method m =
   match m with
   | "clz" | "ctz" | "popcnt" | "extend8_s" | "extend16_s" | "abs" | "ceil"
-  | "floor" | "trunc" | "nearest" | "sqrt" | "to_bits" | "from_bits" ->
+  | "floor" | "trunc" | "nearest" | "sqrt" | "to_bits" | "from_bits"
+  | "trunc_i32_s" | "trunc_i32_u" | "trunc_i64_s" | "trunc_i64_u" ->
       true
   | _ -> false
 
@@ -1177,6 +1178,18 @@ and instruction_desc ret ctx (i : _ Wax_lang.Ast.instr) :
           | "from_bits", I32 -> folded loc (UnOp (F32 Reinterpret)) obj_code
           | "to_bits", F64 -> folded loc (UnOp (I64 Reinterpret)) obj_code
           | "from_bits", I64 -> folded loc (UnOp (F64 Reinterpret)) obj_code
+          (* Trapping float-to-integer truncation *)
+          | ( ("trunc_i32_s" | "trunc_i32_u" | "trunc_i64_s" | "trunc_i64_u"),
+              ((F32 | F64) as f) ) ->
+              let f = match f with F32 -> `F32 | _ -> `F64 in
+              folded loc
+                (UnOp
+                   (match meth.desc with
+                   | "trunc_i32_s" -> I32 (Trunc (f, Signed))
+                   | "trunc_i32_u" -> I32 (Trunc (f, Unsigned))
+                   | "trunc_i64_s" -> I64 (Trunc (f, Signed))
+                   | _ -> I64 (Trunc (f, Unsigned))))
+                obj_code
           | _ -> assert false)
       (* SIMD vector op written as a method intrinsic, [recv.add_i32x4(b)]. The
          lane shape comes from the method name; arguments are the lane immediates
@@ -1476,22 +1489,16 @@ and instruction_desc ret ctx (i : _ Wax_lang.Ast.instr) :
               | I32, Signedtype { typ = `I64; signage; _ } ->
                   I64ExtendI32 signage
               (* Trunc *)
-              | F32, Signedtype { typ = `I32; signage = s; strict } ->
-                  UnOp
-                    (I32
-                       (if strict then Trunc (`F32, s) else TruncSat (`F32, s)))
-              | F64, Signedtype { typ = `I32; signage = s; strict } ->
-                  UnOp
-                    (I32
-                       (if strict then Trunc (`F64, s) else TruncSat (`F64, s)))
-              | F32, Signedtype { typ = `I64; signage = s; strict } ->
-                  UnOp
-                    (I64
-                       (if strict then Trunc (`F32, s) else TruncSat (`F32, s)))
-              | F64, Signedtype { typ = `I64; signage = s; strict } ->
-                  UnOp
-                    (I64
-                       (if strict then Trunc (`F64, s) else TruncSat (`F64, s)))
+              (* Saturating; the trapping [trunc] is the [trunc_i32_s()]
+                 method family. *)
+              | F32, Signedtype { typ = `I32; signage = s } ->
+                  UnOp (I32 (TruncSat (`F32, s)))
+              | F64, Signedtype { typ = `I32; signage = s } ->
+                  UnOp (I32 (TruncSat (`F64, s)))
+              | F32, Signedtype { typ = `I64; signage = s } ->
+                  UnOp (I64 (TruncSat (`F32, s)))
+              | F64, Signedtype { typ = `I64; signage = s } ->
+                  UnOp (I64 (TruncSat (`F64, s)))
               (* Convert *)
               | I32, Signedtype { typ = `F32; signage; _ } ->
                   UnOp (F32 (Convert (`I32, signage)))

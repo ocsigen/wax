@@ -53,7 +53,7 @@ _ = e;                    // evaluate and discard
 
 ```wax
 e as t          // cast or convert (as i32_s / as i32_u for signedness)
-f as i32_s_strict  // float to int, trapping instead of saturating
+f.trunc_i32_s() // float to int, trapping instead of saturating
 e is &t         // type test, yields i32
 !ref            // true if null
 ref!            // assert non-null (traps if null)

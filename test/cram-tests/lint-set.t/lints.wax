@@ -12,7 +12,7 @@ fn divzero(x: i32) -> i32 {
 
 #[export = "trunc"]
 fn trunc() -> i32 {
-    1e30 as i32_s_strict;
+    (1e30).trunc_i32_s();
 }
 
 #[export = "dead"]

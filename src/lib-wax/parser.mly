@@ -177,22 +177,17 @@ let valtype_tbl =
     ["i32", (I32 : valtype); "i64", I64; "f32", F32; "f64", F64; "v128", V128]
 
 let casttype_tbl =
-  let f t s s' =
-    format_signed_type t s s', Signedtype {typ = t; signage = s; strict = s'} in
+  let f t s = format_signed_type t s, Signedtype {typ = t; signage = s} in
   tbl_from_list
     [
-      f `I32 Signed false;
-      f `I32 Signed true;
-      f `I32 Unsigned false;
-      f `I32 Unsigned true;
-      f `I64 Signed false;
-      f `I64 Signed true;
-      f `I64 Unsigned false;
-      f `I64 Unsigned true;
-      f `F32 Signed false;
-      f `F32 Unsigned false;
-      f `F64 Signed false;
-      f `F64 Unsigned false;
+      f `I32 Signed;
+      f `I32 Unsigned;
+      f `I64 Signed;
+      f `I64 Unsigned;
+      f `F32 Signed;
+      f `F32 Unsigned;
+      f `F64 Signed;
+      f `F64 Unsigned;
     ]
 
 let storagetype_tbl =

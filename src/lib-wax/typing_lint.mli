@@ -69,10 +69,12 @@ val float_conversion_traps : [< `I32 | `I64 ] -> Ast.signage -> float -> bool
 val lint_conversion :
   Typing_env.module_context ->
   location:Ast.location ->
-  Ast.casttype ->
+  target:[< `I32 | `I64 ] ->
+  signage:Ast.signage ->
   'a Ast.instr ->
   unit
-(** Flag a strict float-to-integer conversion of a constant out of range. *)
+(** Flag a trapping float-to-integer conversion ([f.trunc_i32_s()] and the like)
+    of a constant out of range. *)
 
 val identical_operands : 'a Ast.instr -> 'b Ast.instr -> bool
 (** Whether two operands are the same pure read (a local/global [get]). *)

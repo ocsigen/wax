@@ -32,7 +32,7 @@ below re-enable what they demonstrate with an explicit `-W`.
     ──➤  lints.wax:15:5
   13 │ #[export = "trunc"]
   14 │ fn trunc() -> i32 {
-  15 │     1e30 as i32_s_strict;
+  15 │     (1e30).trunc_i32_s();
      ·     ^^^^^^^^^^^^^^^^^^^^
   16 │ }
   17 │ 
@@ -129,7 +129,7 @@ zero, or an out-of-range trapping conversion):
     ──➤  lints.wax:15:5
   13 │ #[export = "trunc"]
   14 │ fn trunc() -> i32 {
-  15 │     1e30 as i32_s_strict;
+  15 │     (1e30).trunc_i32_s();
      ·     ^^^^^^^^^^^^^^^^^^^^
   16 │ }
   17 │ 
@@ -241,7 +241,7 @@ analog of `unused-local`); prefix a name with `_` to silence one:
     ──➤  lints.wax:15:5
   13 │ #[export = "trunc"]
   14 │ fn trunc() -> i32 {
-  15 │     1e30 as i32_s_strict;
+  15 │     (1e30).trunc_i32_s();
      ·     ^^^^^^^^^^^^^^^^^^^^
   16 │ }
   17 │ 

@@ -36,7 +36,7 @@ fn f: t_3 () -> (v128, i64, v128) 'l: {
                 do {
                     'l_5: loop {
                         'l_6: loop {
-                            0x1.ef0c52p-67 as i64_u_strict;
+                            (0x1.ef0c52p-67).trunc_i64_u();
                             g_3 =
                                 'l_7: loop {
                                     3577127933452694697;

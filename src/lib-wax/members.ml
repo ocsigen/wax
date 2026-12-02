@@ -30,9 +30,10 @@ type member_receiver =
           prebuilt (their signatures need the type context) *)
 
 (* What a value method's result type is relative to its receiver: [Same] as the
-   receiver, or the equal-width opposite numeric family ([i32]<->[f32],
-   [i64]<->[f64]), as [from_bits] / [to_bits] reinterpret. *)
-type method_result = Same | Reinterpret
+   receiver, the equal-width opposite numeric family ([i32]<->[f32],
+   [i64]<->[f64]), as [from_bits] / [to_bits] reinterpret, or a [Fixed] type, as
+   the truncations [trunc_i32_s] and the like name. *)
+type method_result = Same | Reinterpret | Fixed of string
 
 type value_method = {
   vm_name : string;
@@ -71,6 +72,10 @@ let float_methods =
     meth "nearest";
     meth "sqrt";
     meth ~result:Reinterpret "to_bits";
+    meth ~result:(Fixed "i32") "trunc_i32_s";
+    meth ~result:(Fixed "i32") "trunc_i32_u";
+    meth ~result:(Fixed "i64") "trunc_i64_s";
+    meth ~result:(Fixed "i64") "trunc_i64_u";
     meth ~binary:true "min";
     meth ~binary:true "max";
     meth ~binary:true "copysign";
@@ -99,6 +104,7 @@ let method_candidates ~recv_name ~reinterp_name methods =
         match m.vm_result with
         | Same -> recv_name
         | Reinterpret -> reinterp_name
+        | Fixed t -> t
       in
       {
         member_name = m.vm_name;

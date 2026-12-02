@@ -88,8 +88,8 @@ bound with a multi-value `let`).
 | `i64.extend_i32_u` | `val as i64_u` |
 | `i32.trunc_sat_f32_s` | `val as i32_s` |
 | `i32.trunc_sat_f32_u` | `val as i32_u` |
-| `i32.trunc_f32_s` | `val as i32_s_strict` |
-| `i32.trunc_f32_u` | `val as i32_u_strict` |
+| `i32.trunc_f32_s` | `val.trunc_i32_s()` |
+| `i32.trunc_f32_u` | `val.trunc_i32_u()` |
 | `f32.convert_i32_s` | `val as f32_s` |
 | `f32.convert_i32_u` | `val as f32_u` |
 | `f32.demote_f64` | `val as f32` |

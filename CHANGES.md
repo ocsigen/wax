@@ -10,6 +10,10 @@ grammar keeps none, and both are versioned independently of the toolchain.
 
 ### Language
 
+- A float-to-integer conversion that traps when the value is out of range is
+  now a method, `f.trunc_i32_s()` (and `trunc_i32_u`, `trunc_i64_s`,
+  `trunc_i64_u`), instead of `f as i32_s_strict`. The `as` conversions always
+  saturate. The old spelling is an error, with a hint naming the method.
 - `a && b` and `a || b` are the logical and and or. They evaluate `b` only
   when needed, and are true when non-zero, like any condition: `a && b` is
   `0` or `b`, and `a || b` is `1` or `b`. WebAssembly has no instruction for

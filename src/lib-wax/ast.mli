@@ -88,11 +88,7 @@ type label = ident
 type casttype =
   | Valtype of valtype
   | Functype of { nullable : bool; sign : functype }
-  | Signedtype of {
-      typ : [ `I32 | `I64 | `F32 | `F64 ];
-      signage : signage;
-      strict : bool;
-    }
+  | Signedtype of { typ : [ `I32 | `I64 | `F32 | `F64 ]; signage : signage }
   | Ascribed of valtype
       (** The parenthesized type ascription [(e : t)]: a static assertion that
           [e]'s type is a subtype of [t], with result type [t]. Never lowers to
@@ -100,9 +96,8 @@ type casttype =
           pending value: it GROUNDS a value of type [t] off the polymorphic
           floor. *)
 
-val format_signed_type :
-  [ `F32 | `F64 | `I32 | `I64 ] -> signage -> bool -> string
-(** Helper to format signed types (e.g., "i32_s_strict"). *)
+val format_signed_type : [ `F32 | `F64 | `I32 | `I64 ] -> signage -> string
+(** Helper to format signed types (e.g., "i32_s"). *)
 
 type catch =
   | Catch of ident * label

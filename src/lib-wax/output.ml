@@ -498,8 +498,7 @@ let casttype pp ty =
   | Functype { nullable; sign } ->
       punctuation pp (if nullable then "&?" else "&");
       functype pp sign
-  | Signedtype { typ; signage; strict } ->
-      type_ pp (Ast.format_signed_type typ signage strict)
+  | Signedtype { typ; signage } -> type_ pp (Ast.format_signed_type typ signage)
   | Ascribed _ ->
       (* Printed by the [Cast] case itself: the ascription is the
          parenthesized [(e : t)] form, not an [as]. *)

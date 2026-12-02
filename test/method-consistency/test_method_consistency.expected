@@ -21,6 +21,10 @@ f32 .trunc       ok
 f32 .nearest     ok
 f32 .sqrt        ok
 f32 .to_bits     ok
+f32 .trunc_i32_s ok
+f32 .trunc_i32_u ok
+f32 .trunc_i64_s ok
+f32 .trunc_i64_u ok
 f32 .min         ok
 f32 .max         ok
 f32 .copysign    ok
@@ -31,6 +35,10 @@ f64 .trunc       ok
 f64 .nearest     ok
 f64 .sqrt        ok
 f64 .to_bits     ok
+f64 .trunc_i32_s ok
+f64 .trunc_i32_u ok
+f64 .trunc_i64_s ok
+f64 .trunc_i64_u ok
 f64 .min         ok
 f64 .max         ok
 f64 .copysign    ok
@@ -52,10 +60,10 @@ sample signatures:
   splat_i32x4            (not offered)
 
 flexible receivers:
-  number:        18 offered, all type-check  [clz: fn() -> number, from_bits: fn() -> float, to_bits: fn() -> int]
+  number:        22 offered, all type-check  [clz: fn() -> number, from_bits: fn() -> float, to_bits: fn() -> int]
   int:            8 offered, all type-check  [clz: fn() -> int, from_bits: fn() -> float]
-  large number:  18 offered, all type-check  [clz: fn() -> large number, from_bits: fn() -> float, to_bits: fn() -> int]
-  float:         10 offered, all type-check  [abs: fn() -> float, to_bits: fn() -> int]
+  large number:  22 offered, all type-check  [clz: fn() -> large number, from_bits: fn() -> float, to_bits: fn() -> int]
+  float:         14 offered, all type-check  [abs: fn() -> float, to_bits: fn() -> int]
 
 namespace members:
   v128:: (7)

@@ -67,24 +67,24 @@ SOURCES=(
   "UnknownRef|| { unreachable; null! }"
 )
 
-# Cast targets: numeric types with each signedness / strictness variant, plus the
+# Cast targets: numeric types with each signedness variant, plus the
 # reference and v128 targets a numeric or reference source might be cast to. The
 # inline function-type targets [&fn(..)] carry a signature that matches no
 # declared type, so they mint a fresh type *while type-checking* — the case that
 # outran the old subtyping-info snapshot (see the [subtyping_info] memoisation in
 # the typer); casting a [&func] source down to one exercises the lowering too.
 TARGETS=(
-  i32 i32_s i32_u i32_s_strict i32_u_strict
-  i64 i64_s i64_u i64_s_strict i64_u_strict
+  i32 i32_s i32_u
+  i64 i64_s i64_u
   f32 f32_s f32_u f64 f64_s f64_u
   v128 "&i31" "&?i31" "&any" "&?any" "&extern" "&?extern"
   "&fn(i32) -> i32" "&?fn(i32) -> i32"
 )
 
 # Unary intrinsics a cast result might feed (the [clz().to_bits()] class): one
-# int-family, one float-family, plus the two reinterpret casts hit every
-# (method-family, receiver-family) cell.
-METHODS=(to_bits from_bits clz sqrt)
+# int-family, one float-family, the two reinterpret casts, and one trapping
+# truncation hit every (method-family, receiver-family) cell.
+METHODS=(to_bits from_bits clz sqrt trunc_i64_s)
 
 # Second-level targets for the two-level chain: one representative of each
 # numeric family x signedness, plus the reference intermediates the fusion
