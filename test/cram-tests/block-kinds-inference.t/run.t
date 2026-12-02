@@ -26,7 +26,7 @@ just `if` and `do`. A `loop` takes its result from the function's return type:
           return
               try {
                   5;
-              } catch [ _ -> 'h];
+              } catch [_ -> 'h];
       }
       7;
   }

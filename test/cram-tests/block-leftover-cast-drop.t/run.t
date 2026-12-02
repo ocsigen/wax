@@ -145,7 +145,7 @@ shape, so each keeps its own:
   fn t() 'l: {
       (try {
            (null : &?t);
-       } catch [ _ -> 'l] as &?any);
+       } catch [_ -> 'l] as &?any);
       _ = (null : &?eq);
       _ = _;
   }
@@ -198,8 +198,8 @@ shape, so each keeps its own:
      · ╭────^
   24 │          (null : &?t);
      · │
-  25 │      } catch [ _ -> 'l] as &?any);
-     · ╰──────────────────────────────^
+  25 │      } catch [_ -> 'l] as &?any);
+     · ╰─────────────────────────────^
   26 │     _ = (null : &?eq);
   27 │     _ = _;
   Hint:

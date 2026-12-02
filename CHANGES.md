@@ -142,6 +142,8 @@ grammar keeps none, and both are versioned independently of the toolchain.
 
 ### Fixes
 
+- `wax format` no longer writes a space after the `[` of a `try ... catch`
+  handler list: it now prints `catch [e -> 'l]`, not `catch [ e -> 'l]`.
 - An active element segment whose element type does not fit its table's,
   such as `&?func` elements for a `&func` table, is now rejected. It used to
   pass `wax check`.

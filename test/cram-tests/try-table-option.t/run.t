@@ -116,7 +116,7 @@ into an operand, or when the try takes parameters).
                                     br 'l_2
                                         try i32 {
                                             br_table [ 'l_2, 'l, else 'l_2 ] (100, x);
-                                        } catch [ a -> 'l_5, b -> 'l_4, _ -> 'l_3];
+                                        } catch [a -> 'l_5, b -> 'l_4, _ -> 'l_3];
                                 }, x)) + 1;
                   }
                   br 'l_2 _ + _ as i32;
@@ -134,7 +134,7 @@ into an operand, or when the try takes parameters).
           'l_2: do (i32, i32) {
               try (i32, i32) -> i32 {
                   _ + _;
-              } catch [ _ -> 'l_2]
+              } catch [_ -> 'l_2]
               br 'l _;
           }
           9;

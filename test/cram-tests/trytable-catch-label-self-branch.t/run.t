@@ -27,7 +27,7 @@ The result type is recovered (on the `try`), so the catch's value has a target:
           'l: if x {
               try f64 {
                   1;
-              } catch [ e -> 'l]
+              } catch [e -> 'l]
           } else {
               unreachable;
           };

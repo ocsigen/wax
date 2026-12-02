@@ -1058,7 +1058,8 @@ let rec instr prec pp (i : _ instr) =
                   let last = List.length catches - 1 in
                   List.iteri
                     (fun i catch ->
-                      space pp ();
+                      (* No space after the [\[]: only between handlers. *)
+                      if i = 0 then cut pp () else space pp ();
                       box pp (fun () ->
                           match catch with
                           | Catch (tag, label) ->
