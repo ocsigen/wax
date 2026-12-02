@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-8eee33e0.js";
+            window.path_to_searchindex_js = "searchindex-a5873d1f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-15e75985.js"></script>
@@ -558,14 +558,16 @@ x <span class="hljs-keyword">as</span> <span class="hljs-type">f64_s</span>     
 x <span class="hljs-keyword">as</span> <span class="hljs-type">f64_u</span>      <span class="hljs-comment">// Convert an unsigned integer to float</span>
 x <span class="hljs-keyword">as</span> <span class="hljs-type">i32_s</span>      <span class="hljs-comment">// Truncate float to signed int, saturating</span>
 x <span class="hljs-keyword">as</span> <span class="hljs-type">i32_u</span>      <span class="hljs-comment">// Truncate float to unsigned int, saturating</span>
-x <span class="hljs-keyword">as</span> i32_s_strict  <span class="hljs-comment">// Truncate float to signed int, trapping</span>
+x.<span class="hljs-title">trunc_i32_s</span>() <span class="hljs-comment">// Truncate float to signed int, trapping</span>
 x.<span class="hljs-title">to_bits</span>()     <span class="hljs-comment">// Reinterpret float as int</span>
 x.<span class="hljs-title">from_bits</span>()   <span class="hljs-comment">// Reinterpret int as float</span></span></pre>
 
 <p>Converting between integers and floats, or from <code>i32</code> to <code>i64</code>, needs a
-signedness: a <code>_s</code> (signed) or <code>_u</code> (unsigned) suffix on the target type. It
-says whether the value is taken as signed or unsigned, and that holds for both
-the source and the result. For an <code>i32</code> <code>x</code> holding <code>-1</code>:</p>
+signedness: a <code>_s</code> (signed) or <code>_u</code> (unsigned) suffix on the target type. The
+suffix is the signedness of the integer side of the conversion, not a property
+of the target type: <code>x as f64_u</code> reads the integer <code>x</code> as unsigned (there is no
+unsigned float), and <code>f as i32_u</code> produces an unsigned integer. From <code>i32</code> to
+<code>i64</code>, it says how the source is extended. For an <code>i32</code> <code>x</code> holding <code>-1</code>:</p>
 <ul>
 <li><code>x as f64_s</code> is <code>-1.0</code>, and <code>x as f64_u</code> is <code>4294967295.0</code>;</li>
 <li><code>x as i64_s</code> is <code>-1</code>, and <code>x as i64_u</code> is <code>4294967295</code>.</li>
@@ -574,11 +576,11 @@ the source and the result. For an <code>i32</code> <code>x</code> holding <code>
 the exception: <code>5 as f64</code> is the constant <code>5.0</code>.</p>
 <p>Converting a float to an integer rounds toward zero, then saturates: NaN
 becomes 0, and a value out of range becomes the smallest or largest value of
-the target type. Add <code>_strict</code>, as in <code>as i32_s_strict</code>, to trap instead, like
-WebAssembly’s <code>trunc</code> instructions. For an unsigned target, any value of <code>-1</code>
-or below is out of range: if <code>f</code> is <code>-3.7</code>, <code>f as i32_u</code> is 0 and
-<code>f as i32_u_strict</code> traps. A value between <code>-1</code> and 0, such as <code>-0.5</code>, rounds
-to 0 and is in range, so both forms give 0.</p>
+the target type. To trap instead, like WebAssembly’s <code>trunc</code> instructions, call
+<code>f.trunc_i32_s()</code>, <code>f.trunc_i32_u()</code>, <code>f.trunc_i64_s()</code> or <code>f.trunc_i64_u()</code>.
+For an unsigned target, any value of <code>-1</code> or below is out of range: if <code>f</code> is
+<code>-3.7</code>, <code>f as i32_u</code> is 0 and <code>f.trunc_i32_u()</code> traps. A value between <code>-1</code> and
+0, such as <code>-0.5</code>, rounds to 0 and is in range, so both forms give 0.</p>
 <h3 id="type-ascription"><a class="header" href="#type-ascription">Type Ascription</a></h3>
 <p>The parenthesized form <code>(e : t)</code> <em>asserts</em> a type instead of converting to it:
 <code>e</code>’s type must already be a subtype of <code>t</code>, and the expression has type <code>t</code>.
@@ -1143,6 +1145,10 @@ null without trapping, test for it first:</p>
     p.<span class="hljs-variable">x</span>;
 }</span></pre>
 
+<p>The hidden <a href="cli.html#warnings"><code>nullable-access</code></a> warning reports every access
+through a nullable reference, including <code>p.x</code> above, since <code>p</code> keeps its type
+<code>&amp;?point</code> after the test. Writing <code>p!.x</code> makes the check explicit, and a
+<code>match</code> arm such as <code>q: &amp;point =&gt; { … }</code> gives a non-nullable <code>q</code> to work with.</p>
 <h3 id="type-testing-and-casting"><a class="header" href="#type-testing-and-casting">Type Testing and Casting</a></h3>
 <pre class="wax-highlight"><span class="hljs wax-code">val <span class="hljs-keyword">is</span> &amp;<span class="hljs-type">type</span>    <span class="hljs-comment">// Test if val is of type (returns i32)</span>
 val <span class="hljs-keyword">as</span> &amp;<span class="hljs-type">type</span>    <span class="hljs-comment">// Cast val to type (trap on failure)</span></span></pre>

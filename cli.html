@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-8eee33e0.js";
+            window.path_to_searchindex_js = "searchindex-a5873d1f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-15e75985.js"></script>
@@ -493,6 +493,14 @@ yet still runs a check; the ascription <code>(e : t)</code> states the type
 without one, and is what the quick-fix <code>edit</code> writes. Shown by
 default. Wax-only: on Wasm input such a <code>ref.cast</code> is a
 <code>redundant-operation</code>.</p>
+</li>
+<li>
+<p><code>nullable-access</code>: a field or array access through a nullable
+reference (<code>p.x</code>, <code>a[i]</code>, <code>a.length()</code> and the other array methods
+on a <code>&amp;?T</code>), which traps if the reference is null. <strong>Hidden by
+default</strong>, and in no group: enable it with
+<code>-W nullable-access=warning</code> for code that should test every such
+reference first.</p>
 </li>
 <li>
 <p><code>truncated-coverage</code>: path-sensitive validation gave up after too

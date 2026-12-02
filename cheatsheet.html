@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-8eee33e0.js";
+            window.path_to_searchindex_js = "searchindex-a5873d1f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-15e75985.js"></script>
@@ -216,7 +216,7 @@ _ = e;                    <span class="hljs-comment">// evaluate and discard</sp
 
 <h2 id="type-operations"><a class="header" href="#type-operations">Type operations</a></h2>
 <pre class="wax-highlight"><span class="hljs wax-code">e <span class="hljs-keyword">as</span> t          <span class="hljs-comment">// cast or convert (as i32_s / as i32_u for signedness)</span>
-f <span class="hljs-keyword">as</span> i32_s_strict  <span class="hljs-comment">// float to int, trapping instead of saturating</span>
+f.<span class="hljs-title">trunc_i32_s</span>() <span class="hljs-comment">// float to int, trapping instead of saturating</span>
 e <span class="hljs-keyword">is</span> &amp;<span class="hljs-type">t</span>         <span class="hljs-comment">// type test, yields i32</span>
 !ref            <span class="hljs-comment">// true if null</span>
 ref!            <span class="hljs-comment">// assert non-null (traps if null)</span>
