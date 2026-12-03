@@ -2023,10 +2023,12 @@ and instruction_desc ret ctx (i : _ Wax_lang.Ast.instr) :
           in
           folded loc (Br_table (other_idx, default_idx)) code
       | _ -> assert false)
-  | Dispatch { index; cases; default; arms } ->
+  | Dispatch { index; cases; keys; default; arms } ->
       (* Lower to the conventional nested-block switch (a list: the outermost
          block then the first arm's trailing body) and convert each; the
-         synthesised labels thread into [ret] via the recursive calls. *)
+         synthesised labels thread into [ret] via the recursive calls. A keyed
+         bracket lowers through the table the typer resolved its keys to. *)
+      assert (Option.is_none keys || cases <> []);
       List.concat_map (instruction ret ctx)
         (Wax_lang.Ast_utils.lower_dispatch ~block_info:i.info ~index ~cases
            ~default ~arms)

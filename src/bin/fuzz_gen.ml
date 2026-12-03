@@ -695,6 +695,7 @@ let tail_dispatch res : Ast.location Ast.instr =
        {
          index = gen I32 1;
          cases;
+         keys = None;
          default;
          arms =
            List.map (fun l -> (l, Ast.no_loc [ ret () ])) (cases @ [ default ]);

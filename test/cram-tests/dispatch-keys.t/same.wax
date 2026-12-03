@@ -1,0 +1,13 @@
+#[if(wasi)] {
+    const TAG: i32 = 3;
+} #[else] {
+    const TAG: i32 = 1 + 2;
+}
+
+#[export = "f"]
+fn f(x: i32) -> i32 {
+    dispatch x [TAG => 'a, else 'b] {
+        'a: { return 1; }
+        'b: { return 2; }
+    }
+}

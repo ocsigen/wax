@@ -293,7 +293,9 @@ and [`match`](../language.md#match).
 `dispatch` is a jump table. It lowers to one nested block per case with a
 `br_table` in the innermost block and the case bodies (which fall through) after
 their blocks; a `br_table` matching that dense void-switch shape decompiles back
-to `dispatch`:
+to `dispatch`. A keyed bracket, `[0 => 'zero, K => 'one, else 'big]`, lowers to
+the same `br_table`, whose entries the compiler works out from the keys' values;
+it decompiles to the positional form:
 
 ```
 (block $big                                    dispatch x ['zero, 'one, else 'big] {

@@ -2,7 +2,7 @@ dummy_ctx: WHILE
 
 Expecting end of file.
 
-parse: CONST IDENT COLON IDENT EQUAL CHAR EQUAL
+parse: CONST IDENT COLON IDENT EQUAL CHAR FATARROW
 
 Assuming that the constant expression is complete, expecting ';'.
 <^1>this constant expression
@@ -86,11 +86,6 @@ parse: CONST IDENT EQUAL CHAR DOT WHILE
 
 Expecting 'descriptor' or an identifier.
 
-parse: CONST IDENT EQUAL CHAR EQUAL
-
-Assuming that the constant expression is complete, expecting ';'.
-<^1>this constant expression
-
 parse: CONST IDENT EQUAL CHAR EQUALEQUAL CHAR EQUAL
 
 Expecting an operator, a postfix operator ('.', '[', '(', '!', 'as', 'is', 'on', or '?'), or the end of the expression.
@@ -98,6 +93,11 @@ Expecting an operator, a postfix operator ('.', '[', '(', '!', 'as', 'is', 'on',
 parse: CONST IDENT EQUAL CHAR EQUALEQUAL UNREACHABLE
 
 Expecting an expression.
+
+parse: CONST IDENT EQUAL CHAR FATARROW
+
+Assuming that the constant expression is complete, expecting ';'.
+<^1>this constant expression
 
 parse: CONST IDENT EQUAL CHAR GE CHAR EQUAL
 
@@ -151,7 +151,7 @@ parse: CONST IDENT EQUAL CHAR IS WHILE
 
 Expecting a reference type.
 
-parse: CONST IDENT EQUAL CHAR LBRACKET CHAR EQUAL
+parse: CONST IDENT EQUAL CHAR LBRACKET CHAR FATARROW
 
 Assuming that the index expression is complete, expecting ']'.
 <^1>this index expression
@@ -293,7 +293,7 @@ parse: CONST IDENT EQUAL CHAR QUESTIONMARK CHAR COLON UNREACHABLE
 
 Expecting an expression.
 
-parse: CONST IDENT EQUAL CHAR QUESTIONMARK CHAR EQUAL
+parse: CONST IDENT EQUAL CHAR QUESTIONMARK CHAR FATARROW
 
 Assuming that the then-branch is complete, expecting ':'.
 <^1>this then-branch
@@ -370,7 +370,7 @@ parse: CONST WHILE
 
 Expecting an identifier.
 
-parse: DATA IDENT AT IDENT LBRACKET CHAR EQUAL
+parse: DATA IDENT AT IDENT LBRACKET CHAR FATARROW
 
 Assuming that the constant expression is complete, expecting ']'.
 <^1>this constant expression
@@ -458,7 +458,7 @@ parse: DATA WHILE
 
 Expecting a data name.
 
-parse: ELEM IDENT COLON AMPERSAND CONT AT IDENT LBRACKET CHAR EQUAL
+parse: ELEM IDENT COLON AMPERSAND CONT AT IDENT LBRACKET CHAR FATARROW
 
 Assuming that the constant expression is complete, expecting ']'.
 <^1>this constant expression
@@ -806,6 +806,50 @@ parse: FN IDENT LBRACE DISPATCH CHAR LBRACKET ELSE QUOTE AS WHILE
 Expecting ']'.
 <2>This '[' opens the enclosing construct.
 
+parse: FN IDENT LBRACE DISPATCH CHAR LBRACKET IDENT FATARROW QUOTE AS COMMA ELSE QUOTE UNDERSCORE
+
+Expecting a label name.
+
+parse: FN IDENT LBRACE DISPATCH CHAR LBRACKET IDENT FATARROW QUOTE AS COMMA ELSE WHILE
+
+Expecting '''.
+
+parse: FN IDENT LBRACE DISPATCH CHAR LBRACKET IDENT FATARROW QUOTE AS COMMA IDENT FATARROW QUOTE AS COMMA WHILE
+
+Expecting a keyed case label or 'else'.
+
+parse: FN IDENT LBRACE DISPATCH CHAR LBRACKET IDENT FATARROW QUOTE AS COMMA IDENT FATARROW QUOTE AS WHILE
+
+Expecting ','.
+
+parse: FN IDENT LBRACE DISPATCH CHAR LBRACKET IDENT FATARROW QUOTE AS COMMA IDENT FATARROW QUOTE UNDERSCORE
+
+Expecting a label name.
+
+parse: FN IDENT LBRACE DISPATCH CHAR LBRACKET IDENT FATARROW QUOTE AS COMMA IDENT FATARROW WHILE
+
+Expecting '''.
+
+parse: FN IDENT LBRACE DISPATCH CHAR LBRACKET IDENT FATARROW QUOTE AS COMMA IDENT WHILE
+
+Expecting '=>'.
+
+parse: FN IDENT LBRACE DISPATCH CHAR LBRACKET IDENT FATARROW QUOTE AS COMMA WHILE
+
+Expecting a keyed case label or 'else'.
+
+parse: FN IDENT LBRACE DISPATCH CHAR LBRACKET IDENT FATARROW QUOTE AS WHILE
+
+Expecting ','.
+
+parse: FN IDENT LBRACE DISPATCH CHAR LBRACKET IDENT FATARROW QUOTE UNDERSCORE
+
+Expecting a label name.
+
+parse: FN IDENT LBRACE DISPATCH CHAR LBRACKET IDENT FATARROW WHILE
+
+Expecting '''.
+
 parse: FN IDENT LBRACE DISPATCH CHAR LBRACKET QUOTE AS WHILE
 
 Expecting ',' or ':'.
@@ -875,7 +919,7 @@ parse: FN IDENT LBRACE LBRACE DESCRIPTOR LPAREN CHAR RPAREN PIPE DOTDOT WHILE
 Expecting '}'.
 <4>This '{' opens the enclosing construct.
 
-parse: FN IDENT LBRACE LBRACE DESCRIPTOR LPAREN CHAR RPAREN PIPE IDENT IDENT
+parse: FN IDENT LBRACE LBRACE DESCRIPTOR LPAREN CHAR RPAREN PIPE IDENT SEMI
 
 Assuming that the structure is complete, expecting '}'.
 <^1>this structure
@@ -913,7 +957,7 @@ parse: FN IDENT LBRACE LBRACE IDENT COLON UNREACHABLE
 
 Expecting an expression.
 
-parse: FN IDENT LBRACE LBRACE IDENT COMMA IDENT IDENT
+parse: FN IDENT LBRACE LBRACE IDENT COMMA IDENT SEMI
 
 Assuming that the structure is complete, expecting '}'.
 <^1>this structure
@@ -929,7 +973,7 @@ parse: FN IDENT LBRACE LBRACE IDENT PIPE DOTDOT WHILE
 Expecting '}'.
 <4>This '{' opens the enclosing construct.
 
-parse: FN IDENT LBRACE LBRACE IDENT PIPE IDENT IDENT
+parse: FN IDENT LBRACE LBRACE IDENT PIPE IDENT SEMI
 
 Assuming that the structure is complete, expecting '}'.
 <^1>this structure
@@ -970,13 +1014,13 @@ parse: FN IDENT LBRACE LBRACKET IDENT AT UNREACHABLE
 
 Expecting an expression.
 
-parse: FN IDENT LBRACE LBRACKET IDENT EQUAL
+parse: FN IDENT LBRACE LBRACKET IDENT FATARROW
 
 Assuming that the array body is complete, expecting ']'.
 <^1>this array body
 <2>This '[' opens the enclosing construct.
 
-parse: FN IDENT LBRACE LBRACKET IDENT PIPE IDENT EQUAL
+parse: FN IDENT LBRACE LBRACKET IDENT PIPE IDENT FATARROW
 
 Assuming that the array body is complete, expecting ']'.
 <^1>this array body
@@ -1237,7 +1281,7 @@ parse: FN IDENT LBRACE QUOTE AS COLON WHILE CHAR COLON WHILE
 
 Expecting '('.
 
-parse: FN IDENT LBRACE QUOTE AS COLON WHILE CHAR EQUAL
+parse: FN IDENT LBRACE QUOTE AS COLON WHILE CHAR FATARROW
 
 Assuming that the condition expression is complete, expecting ':' or a block.
 <^1>this condition expression
@@ -1615,7 +1659,7 @@ parse: FN IDENT LBRACE WHILE CHAR COLON WHILE
 
 Expecting '('.
 
-parse: FN IDENT LBRACE WHILE CHAR EQUAL
+parse: FN IDENT LBRACE WHILE CHAR FATARROW
 
 Assuming that the condition expression is complete, expecting ':' or a block.
 <^1>this condition expression
@@ -1815,7 +1859,7 @@ parse: IMPORT WHILE
 
 Expecting a string.
 
-parse: MEMORY IDENT COLON IDENT LBRACE DATA IDENT AT LBRACKET CHAR EQUAL
+parse: MEMORY IDENT COLON IDENT LBRACE DATA IDENT AT LBRACKET CHAR FATARROW
 
 Assuming that the constant expression is complete, expecting ']'.
 <^1>this constant expression
@@ -1960,7 +2004,7 @@ parse: REC WHILE
 
 Expecting '{'.
 
-parse: SHARP BANG LBRACKET IDENT EQUAL CHAR EQUAL
+parse: SHARP BANG LBRACKET IDENT EQUAL CHAR FATARROW
 
 Assuming that the attribute expression is complete, expecting ']'.
 <^1>this attribute expression
@@ -2015,7 +2059,7 @@ parse: SHARP LBRACKET IDENT EQUAL CHAR COMMA IF LPAREN IDENT RPAREN WHILE
 Expecting ']'.
 <5>This '[' opens the enclosing construct.
 
-parse: SHARP LBRACKET IDENT EQUAL CHAR EQUAL
+parse: SHARP LBRACKET IDENT EQUAL CHAR FATARROW
 
 Assuming that the attribute expression is complete, expecting ']' or an attribute guard.
 <^1>this attribute expression
@@ -2131,7 +2175,7 @@ parse: SHARP LBRACKET IMPORT EQUAL CHAR COMMA IF LPAREN IDENT RPAREN WHILE
 Expecting ']'.
 <5>This '[' opens the enclosing construct.
 
-parse: SHARP LBRACKET IMPORT EQUAL CHAR EQUAL
+parse: SHARP LBRACKET IMPORT EQUAL CHAR FATARROW
 
 Assuming that the attribute expression is complete, expecting ']' or an attribute guard.
 <^1>this attribute expression

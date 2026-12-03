@@ -1,5 +1,5 @@
-error states: 572
-with an "Expecting" list: 534
+error states: 583
+with an "Expecting" list: 545
 with an "Assuming" hedge: 52
 hedges assuming 4 or more constructs: 8
 most constructs assumed by one hedge: 6
@@ -10,12 +10,12 @@ delimiter hints: 109
 missed delimiter hints (an opener is open, but no hint): 0
 tokens shown as jargon: 0
 rule names shown as jargon: 0
-states numbered as in the .cmly: 572/572
+states numbered as in the .cmly: 583/583
 listed tokens the parser rejects: 0
 lists missing an accepted token: 0
 accepted tokens missing (total): 0
 class "an operator": applies in 34 states
 class "a comparison operator": applies in 35 states
-names configured: 28, unused: 2
+names configured: 30, unused: 2
   CHAR (expecting: unused, assuming: unused)
   EOF (expecting: unused, assuming: unused)

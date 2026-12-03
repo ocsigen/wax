@@ -73,6 +73,7 @@ while c { }   'l: while c : (step) { }   // while (optional continue-expression)
 br 'l;   br_if 'l c;   br_table ['a, 'b, else 'd] i;
 br_on_null 'l v;   br_on_cast 'l &t v;   // also _non_null / _cast_fail
 dispatch i ['a, 'b, else 'd] { 'a: { } 'b: { } 'd: { } }   // jump table (falls through)
+dispatch i [0 => 'a, K => 'b, else 'd] { 'a: { } 'b: { } 'd: { } }   // keyed (K a constant)
 match v { p: &t => { }  null => { }  _ => { } }          // type match
 return e;   become f(x);             // return / tail call
 unreachable;   nop;                  // trap / no-op (statements, not expressions)

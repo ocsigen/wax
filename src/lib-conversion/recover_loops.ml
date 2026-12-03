@@ -49,7 +49,7 @@ let rec refs_instr name (i : location instr) : bool =
       String.equal l.desc name || refs_instr name e
   | Br_on_cast_desc_eq (l, _, e, d) | Br_on_cast_desc_eq_fail (l, _, e, d) ->
       String.equal l.desc name || refs_instr name e || refs_instr name d
-  | Dispatch { index; cases; default; arms } ->
+  | Dispatch { index; cases; default; arms; _ } ->
       String.equal default.desc name
       || List.exists (fun l -> String.equal l.Annot.desc name) cases
       || refs_instr name index

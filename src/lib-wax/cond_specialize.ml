@@ -174,11 +174,12 @@ let module_ ctx env (fields : location Ast.module_) :
     | Br (l, v) -> Br (l, Option.map sone v)
     | Br_if (l, v) -> Br_if (l, sone v)
     | Br_table (ls, v) -> Br_table (ls, sone v)
-    | Dispatch { index; cases; default; arms } ->
+    | Dispatch { index; cases; keys; default; arms } ->
         Dispatch
           {
             index = sone index;
             cases;
+            keys;
             default;
             arms =
               List.map
