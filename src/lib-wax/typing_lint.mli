@@ -123,6 +123,15 @@ val lint_eager_select :
   unit
 (** Report an eager-evaluation hazard in a [?:] branch. *)
 
+val lint_select_order :
+  Typing_env.module_context ->
+  Ast.location Ast.instr ->
+  Ast.location Ast.instr ->
+  Ast.location Ast.instr ->
+  unit
+(** Report a [?:] condition whose side effects interact with a branch (because
+    [select] evaluates both branches before the condition). *)
+
 val binop_kind_name : [< `Arith | `Bitwise | `Comparison | `Shift ] -> string
 (** Human-readable name of a binary operator's precedence class. *)
 
@@ -157,6 +166,13 @@ val lint_call_order :
 (** Report a call whose [late] operand (a function reference, a table index, a
     continuation) is evaluated after the arguments although written before them,
     when it has a side effect and an argument has one or may trap. *)
+
+val lint_struct_field_order :
+  Typing_env.module_context -> Ast.location Ast.instr list -> unit
+(** Given a struct literal's explicit field expressions in the type's declared
+    (evaluation) order, report any expression with a side effect that was
+    written before an earlier-declared field that has a side effect or may trap.
+*)
 
 val report_loop_runs_once :
   Typing_env.module_context -> location:Ast.location -> unit

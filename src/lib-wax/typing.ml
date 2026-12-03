@@ -6123,6 +6123,7 @@ and instruction_typed ctx i : _ hole_st -> _ hole_st * (_ array * _) instr =
       return_statement i (Sequence l')
         (Array.map (expression_type ctx) (Array.of_list l'))
   | Select (i1, i2, i3) ->
+      Typing_lint.lint_select_order ctx i1 i2 i3;
       (* Emission order is the two branch values then the condition (the [select]
          pops the condition last), so type them in that order for the hole
          slices and hole-order check. *)
@@ -10398,6 +10399,18 @@ and check_instruction_typed ctx expected (i : location instr) =
               Error.field_count_mismatch ctx.diagnostics ~location:i.info
                 ~expected:(Array.length field_types)
                 ~provided:(List.length fields);
+            Typing_lint.lint_struct_field_order ctx
+              (Array.fold_right
+                 (fun field acc ->
+                   let name = field_name field in
+                   match
+                     List.find_opt
+                       (fun ((idx : Ast.ident), _) -> name.desc = idx.desc)
+                       fields
+                   with
+                   | Some (_, Some e) -> e :: acc
+                   | _ -> acc)
+                 field_types []);
             let* fields' =
               Array.fold_left
                 (fun prev field ->
@@ -10553,6 +10566,18 @@ and check_instruction_typed ctx expected (i : location instr) =
                 Error.field_count_mismatch ctx.diagnostics ~location:i.info
                   ~expected:(Array.length field_types)
                   ~provided:(List.length fields);
+              Typing_lint.lint_struct_field_order ctx
+                (Array.fold_right
+                   (fun field acc ->
+                     let name = field_name field in
+                     match
+                       List.find_opt
+                         (fun ((idx : Ast.ident), _) -> name.desc = idx.desc)
+                         fields
+                     with
+                     | Some (_, Some e) -> e :: acc
+                     | _ -> acc)
+                   field_types []);
               let* fields' =
                 Array.fold_left
                   (fun prev field ->
@@ -11182,6 +11207,7 @@ and check_instruction_typed ctx expected (i : location instr) =
       in
       return (node, reinfer)
   | Select (i1, i2, i3) when has_expectation expected ->
+      Typing_lint.lint_select_order ctx i1 i2 i3;
       (* The expression form of an annotated [if]: push the context's [expected]
          type into both value branches, so a construction there can drop its
          type name (re-parse re-pushes it through this same arm); the condition

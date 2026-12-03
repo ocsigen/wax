@@ -122,7 +122,9 @@ let description = function
        so it always traps (or is always false)."
   | Eager_select ->
       "A trapping or effectful operation in a branch of a '?:' (which compiles \
-       to a 'select', evaluating both branches unconditionally)."
+       to a 'select', evaluating both branches unconditionally), or a \
+       condition whose side effects interact with a branch (the condition runs \
+       last)."
   | Precedence ->
       "Operators whose relative precedence is easy to misread are mixed \
        without parentheses (a shift with arithmetic, or a comparison with a \
@@ -133,9 +135,10 @@ let description = function
   | Loop_runs_once ->
       "A loop that nothing branches back to, so its body runs only once."
   | Call_order ->
-      "A call through a function reference, a table or a continuation, whose \
-       arguments are evaluated before the reference, index or continuation, \
-       where that has a side effect and an argument has one or may trap."
+      "An expression evaluated out of textual order (a function reference, \
+       table index, continuation, descriptor, or out-of-order struct field) \
+       where it has a side effect and an earlier-evaluated operand has one or \
+       may trap."
   | Bitwise_condition ->
       "A condition that combines a test with another value using '&', which is \
        false when the two have no bit in common."

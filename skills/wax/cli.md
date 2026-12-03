@@ -211,8 +211,10 @@ server](#language-server)).
         - `eager-select` (group `correctness`): a trapping or effectful
           operation in a branch of a `?:` (which compiles to a `select`,
           evaluating both branches unconditionally), so it runs even when the
-          condition selects the other branch. Shown by default. On Wasm input
-          the check covers a folded `select` (its value operands are distinct
+          condition selects the other branch; or a `?:` condition whose side
+          effects interact with a branch (because `select` evaluates both
+          branches before the condition). Shown by default. On Wasm input the
+          check covers a folded `select`'s value operands (they are distinct
           subtrees); an unfolded `select` is not flagged.
         - `precedence` (group `correctness`): two operators whose relative
           precedence is easy to misremember are mixed without parentheses: a
@@ -232,10 +234,12 @@ server](#language-server)).
           back to, so its body runs only once. Reported in place of
           `unused-label` for a labelled loop; a label starting with `_` silences
           both. Shown by default.
-        - `call-order` (group `correctness`): a call through a function
-          reference, a table or a continuation, where the reference, table
-          index or continuation has a side effect and an argument has one too
-          or may trap. WebAssembly evaluates the arguments first, so
+        - `call-order` (group `correctness`): an expression evaluated after an
+          operand written to its right — a function reference, table index or
+          continuation in a call, a descriptor in `{descriptor(d)| …}` or
+          `br_on_cast`/`br_on_cast_fail`, or a struct field written out of
+          declared order — where the late expression has a side effect and the
+          earlier-evaluated operand has one too or may trap. For example,
           `pick()(arg())` calls `arg` before `pick`. Shown by default.
           Wax-only.
         - `bitwise-condition` (group `correctness`): a condition `a & b` where

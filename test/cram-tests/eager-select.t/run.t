@@ -73,3 +73,95 @@ instruction stream, out of the checker's reach, so it is not flagged:
     ·      ^^^^^^ This 'select' evaluates both of its operands.
   4 │             (i32.const 0)
   5 │             (local.get $c)))
+
+Because `select` evaluates both branches before the condition, a condition
+whose side effects interact with a branch is also reported under `eager-select`:
+
+  $ cat > cond_order.wax <<'WAX'
+  > type box = { x: i32 };
+  > let g: i32 = 0;
+  > fn step() -> i32 { g += 1; 1; }
+  > #[export]
+  > fn local_tee(x: i32) -> i32 {
+  >     (x := 1) ? x : 2;
+  > }
+  > #[export]
+  > fn global_call() -> i32 {
+  >     step() ? g : 0;
+  > }
+  > #[export]
+  > fn punned_branch(x: i32) -> &box {
+  >     (x := 1) ? { x } : { x: 0 };
+  > }
+  > WAX
+  $ wax check -W eager-select=warning cond_order.wax
+  Warning [eager-select]:
+    This condition is evaluated after both branches of '?:' (it compiles to a
+    'select').
+   ──➤  cond_order.wax:6:6
+  4 │ #[export]
+  5 │ fn local_tee(x: i32) -> i32 {
+  6 │     (x := 1) ? x : 2;
+    ·      ^^^^^^
+    ·                ^ This value is read before the condition runs.
+  7 │ }
+  8 │ #[export]
+  Hint: Use an 'if' expression to evaluate the condition first.
+  Warning [eager-select]:
+    This condition is evaluated after both branches of '?:' (it compiles to a
+    'select').
+    ──➤  cond_order.wax:10:5
+   8 │ #[export]
+   9 │ fn global_call() -> i32 {
+  10 │     step() ? g : 0;
+     ·     ^^^^^^
+     ·              ^ This value is read before the condition runs.
+  11 │ }
+  12 │ #[export]
+  Hint: Use an 'if' expression to evaluate the condition first.
+  Warning [eager-select]:
+    This condition is evaluated after both branches of '?:' (it compiles to a
+    'select').
+    ──➤  cond_order.wax:14:6
+  12 │ #[export]
+  13 │ fn punned_branch(x: i32) -> &box {
+  14 │     (x := 1) ? { x } : { x: 0 };
+     ·      ^^^^^^
+     ·                  ^ This value is read before the condition runs.
+  15 │ }
+  16 │ 
+  Hint: Use an 'if' expression to evaluate the condition first.
+
+Not reported: a call in the condition when the branches only read locals or
+immutable globals, a non-calling method, or shadowed inner bindings:
+
+  $ cat > cond_quiet.wax <<'WAX'
+  > const K: i32 = 5;
+  > let g: i32 = 0;
+  > fn step() -> i32 { g += 1; 1; }
+  > #[export]
+  > fn call_with_locals(a: i32, b: i32) -> i32 {
+  >     step() ? a : b;
+  > }
+  > #[export]
+  > fn call_with_const() -> i32 {
+  >     step() ? K : 0;
+  > }
+  > #[export]
+  > fn shadowed_param(g: i32) -> i32 {
+  >     step() ? g : 0;
+  > }
+  > #[export]
+  > fn shadowed_in_cond(x: i32) -> i32 {
+  >     (do { let x = 0; x = 1; x; }) ? x : 0;
+  > }
+  > #[export]
+  > fn shadowed_in_branch() -> i32 {
+  >     step() ? (do { let g = 0; g; }) : 0;
+  > }
+  > #[export]
+  > fn non_calling_method(f: f32) -> i32 {
+  >     f.trunc_i32_s() ? g : 0;
+  > }
+  > WAX
+  $ wax check -W eager-select=warning cond_quiet.wax

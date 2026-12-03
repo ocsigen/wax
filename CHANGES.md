@@ -80,10 +80,15 @@ grammar keeps none, and both are versioned independently of the toolchain.
 - `loop-runs-once`: a `loop` that nothing branches back to runs its body once.
   It replaces `unused-label` for a labelled loop, and also fires on WebAssembly
   text, so a build using `-W all=error` may now stop on it.
-- `call-order`: a call through a function reference, a table or a
-  continuation evaluates its arguments first, so `pick()(arg())` calls `arg`
-  before `pick`. Reported when the reference has a side effect and an
-  argument has one or may trap. Wax only.
+- `call-order`: an expression evaluated after an operand written to its right —
+  a call through a function reference, a table or a continuation, a descriptor
+  in `{descriptor(d)| …}` or `br_on_cast`/`br_on_cast_fail`, or a struct field
+  written out of declared order — where the late expression has a side effect
+  and the earlier-evaluated operand has one or may trap. Wax only.
+- `eager-select` now also warns when a `?:` condition has side effects that
+  interact with a branch (assigning a local the branch reads, or calling while
+  a branch reads a mutable global), because `select` evaluates both branches
+  before the condition. Wax only.
 - `bitwise-condition`: in a condition such as `(a < b) & y`, the test is 0 or
   1, so only the lowest bit of `y` counts. Hidden by default, since it cannot
   tell a flag variable that only holds 0 or 1 from other values. Wax only.

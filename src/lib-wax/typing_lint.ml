@@ -97,6 +97,24 @@ module Error = struct
          "This operation is evaluated even when the condition selects the \
           other branch.")
 
+  (* A [?:] condition whose side effects interact with a branch: [select]
+     evaluates both branches before the condition, so the branch reads the
+     pre-condition value. [location] is the condition, [read] the branch read. *)
+  let select_condition_order context ~location ~read =
+    warn ~warning:Wax_utils.Warning.Eager_select ~universal:true context
+      ~location
+      ~related:
+        [
+          {
+            Wax_utils.Diagnostic.location = read;
+            message = text "This value is read before the condition runs.";
+          };
+        ]
+      ~hint:(text "Use an 'if' expression to evaluate the condition first.")
+      (text
+         "This condition is evaluated after both branches of '?:' (it compiles \
+          to a 'select').")
+
   (* Two operators whose relative precedence is easy to misremember are mixed
      without parentheses (see {!lint_precedence}). [location] is the outer
      operator, [inner] the tighter-binding one; the [kind]s name the two
@@ -181,26 +199,39 @@ module Error = struct
         ^^ text ".")
       (text "This access traps if the reference is null.")
 
-  (* A call whose late operand (the function reference, table index or
-     continuation, evaluated after the arguments) has a side effect, while an
-     argument has one too or may trap. [location] is the late operand, [arg]
-     that argument. *)
-  let call_order context ~location ~arg =
+  (* An operand evaluated after another although written before it (a call's
+     function reference, table index or continuation; a struct or branch
+     descriptor; or a struct field written out of declared order) when it has a
+     side effect and the earlier-evaluated operand has one or may trap.
+     [location] is the late operand, [arg] the earlier-evaluated one. *)
+  let call_order ?(kind = `Call) context ~location ~arg =
+    let primary, related_msg =
+      match kind with
+      | `Call ->
+          ( "This expression is evaluated after the call's arguments, although \
+             it is written before them.",
+            "This argument is evaluated first." )
+      | `Struct_desc ->
+          ( "This descriptor is evaluated after the struct's fields, although \
+             it is written before them.",
+            "This field is evaluated first." )
+      | `Branch_desc ->
+          ( "This descriptor is evaluated after the tested value, although it \
+             is written before it.",
+            "This value is evaluated first." )
+      | `Struct_fields ->
+          ( "This field is evaluated after an earlier-declared field, although \
+             it is written before it.",
+            "This field is evaluated first." )
+    in
     warn ~warning:Wax_utils.Warning.Call_order ~universal:true context ~location
       ~related:
-        [
-          {
-            Wax_utils.Diagnostic.location = arg;
-            message = text "This argument is evaluated first.";
-          };
-        ]
+        [ { Wax_utils.Diagnostic.location = arg; message = text related_msg } ]
       ~hint:
         (text
            "If the order matters, compute this expression first and bind it \
             with 'let'.")
-      (text
-         "This expression is evaluated after the call's arguments, although it \
-          is written before them.")
+      (text primary)
 
   (* A [loop] that no branch targets: it runs its body once. *)
   let loop_runs_once context ~location ~labelled =
@@ -347,22 +378,25 @@ let rec is_effectless ctx (e : _ Ast.instr) =
    function, so the
    resulting by-name set is exact; a stray name collision could only keep an
    annotation, never wrongly drop one. *)
+let reads_only_method (meth : Ast.ident) =
+  let m = meth.desc in
+  is_pure_unary_method m || is_pure_binary_method m || m = "length"
+  || m = "size"
+  || String.starts_with ~prefix:"load" m
+  || String.starts_with ~prefix:"atomic_load" m
+
 (* Whether [e] calls something or assigns, so that running it earlier or later
    can be observed. A method that only computes or reads ([x.clz()],
    [m.load8(p)], [a.length()]) and a qualified intrinsic do not count. *)
 let has_side_effect (e : _ Ast.instr) =
   let found = ref false in
-  let reads_only (meth : Ast.ident) =
-    let m = meth.desc in
-    is_pure_unary_method m || is_pure_binary_method m || m = "length"
-    || m = "size"
-    || String.starts_with ~prefix:"load" m
-    || String.starts_with ~prefix:"atomic_load" m
-  in
   Ast_utils.iter_instr
     (fun (x : _ Ast.instr) ->
       match x.desc with
-      | Call ({ desc = StructGet (_, meth); _ }, _) when reads_only meth -> ()
+      | Call ({ desc = StructGet (_, meth); _ }, _)
+        when reads_only_method meth || Wax_wasm.Simd.classify meth.desc <> None
+        ->
+          ()
       (* A qualified intrinsic ([k::new(f)], [v128::splat(x)], [i64::add128])
          only computes or allocates. *)
       | Call ({ desc = Path _; _ }, _) -> ()
@@ -373,16 +407,73 @@ let has_side_effect (e : _ Ast.instr) =
     e;
   !found
 
-(* A call whose [late] operand is evaluated after its [args] although written
-   before them (a function reference, a table index, a continuation): report
-   it when [late] has a side effect and an argument has one or may trap, the
-   case where the order can be observed. *)
-let lint_call_order ctx ~late args =
+(* Whether [e] may invoke a function or switch stacks (and therefore mutate a
+   mutable global). Built-in value, SIMD, memory, table and array methods do
+   not call user code and cannot mutate globals. *)
+let may_call (e : _ Ast.instr) =
+  let non_calling_method (meth : Ast.ident) =
+    let m = meth.desc in
+    reads_only_method meth
+    || Wax_wasm.Simd.classify m <> None
+    || m = "trunc_i32_s" || m = "trunc_i32_u" || m = "trunc_i64_s"
+    || m = "trunc_i64_u" || m = "grow" || m = "fill" || m = "copy" || m = "drop"
+    || String.starts_with ~prefix:"store" m
+    || String.starts_with ~prefix:"init" m
+    || String.starts_with ~prefix:"atomic_" m
+  in
+  let found = ref false in
+  Ast_utils.iter_instr
+    (fun (x : _ Ast.instr) ->
+      match x.desc with
+      | Call ({ desc = StructGet (_, meth); _ }, _) when non_calling_method meth
+        ->
+          ()
+      | Call ({ desc = Path _; _ }, _) -> ()
+      | Call _ | TailCall _ | Resume _ | ResumeThrow _ | ResumeThrowRef _
+      | Switch _ | Suspend _ ->
+          found := true
+      | _ -> ())
+    e;
+  !found
+
+(* An operand evaluated after [args] although written before them (a function
+   reference, a table index, a continuation, a descriptor): report it when
+   [late] has a side effect and an earlier-evaluated operand has one or may
+   trap, the case where the order can be observed. *)
+let lint_late_operand ?(kind = `Call) ctx ~late args =
   if ctx.warn_unused && has_side_effect late then
     match List.find_opt (fun a -> not (is_effectless ctx a)) args with
     | Some (arg : _ Ast.instr) ->
-        Error.call_order ctx.diagnostics ~location:late.info ~arg:arg.info
+        Error.call_order ~kind ctx.diagnostics ~location:late.info ~arg:arg.info
     | None -> ()
+
+let lint_call_order ctx ~late args =
+  lint_late_operand ~kind:`Call ctx ~late args
+
+(* Given a struct literal's explicit field expressions in the type's declared
+   (evaluation) order: report any expression with a side effect that was written
+   before an earlier-declared field that has a side effect or may trap. *)
+let lint_struct_field_order ctx ordered_fields =
+  if ctx.warn_unused then
+    let rec go earlier = function
+      | [] -> ()
+      | (f : location Ast.instr) :: rest ->
+          (if has_side_effect f then
+             match
+               List.find_opt
+                 (fun (e : location Ast.instr) ->
+                   is_source f.info && is_source e.info
+                   && f.info.loc_start.pos_cnum < e.info.loc_start.pos_cnum
+                   && not (is_effectless ctx e))
+                 earlier
+             with
+             | Some e ->
+                 Error.call_order ~kind:`Struct_fields ctx.diagnostics
+                   ~location:f.info ~arg:e.info
+             | None -> ());
+          go (earlier @ [ f ]) rest
+    in
+    go [] ordered_fields
 
 let rec collect_assigned_locals acc i =
   match i.desc with
@@ -1075,6 +1166,310 @@ let lint_eager_select ctx ~select arm =
   | Some location -> Error.eager_select ctx.diagnostics ~location ~select
   | None -> ()
 
+let is_mutable_global ctx name =
+  (not (StringMap.mem name ctx.locals))
+  &&
+  match Hashtbl.find_opt ctx.globals.tbl name with
+  | Some (mut, _) -> mut
+  | None -> (
+      match Hashtbl.find_opt ctx.import_globals.tbl name with
+      | Some (mut, _) -> mut
+      | None -> false)
+
+(* Names assigned ([Set]/[Tee]) in [e] that are not shadowed by a [Let] or
+   [match] binding inside [e]. *)
+let collect_outer_writes (e : location Ast.instr) =
+  let rec instr shadowed acc (x : location Ast.instr) =
+    match x.desc with
+    | Set (id, _, e) | Tee (id, e) ->
+        let acc =
+          if StringSet.mem id.desc shadowed then acc
+          else StringSet.add id.desc acc
+        in
+        instr shadowed acc e
+    | Block { block; _ } | Loop { block; _ } | TryTable { block; _ } ->
+        seq shadowed acc block.desc
+    | While { cond; step; block; _ } ->
+        let acc = instr shadowed acc cond in
+        let acc = Option.fold ~none:acc ~some:(instr shadowed acc) step in
+        seq shadowed acc block.desc
+    | If { cond; if_block; else_block; _ } ->
+        let acc = seq shadowed (instr shadowed acc cond) if_block.desc in
+        Option.fold ~none:acc
+          ~some:(fun b -> seq shadowed acc b.Annot.desc)
+          else_block
+    | Try { block; catches; catch_all; _ } ->
+        let acc = seq shadowed acc block.desc in
+        let acc =
+          List.fold_left
+            (fun acc (_, b) -> seq shadowed acc b.Annot.desc)
+            acc catches
+        in
+        Option.fold ~none:acc
+          ~some:(fun b -> seq shadowed acc b.Annot.desc)
+          catch_all
+    | TryCatch { block; arms; _ } ->
+        let acc = seq shadowed acc block.desc in
+        List.fold_left (fun acc a -> seq shadowed acc a.arm_body.desc) acc arms
+    | Dispatch { index; arms; _ } ->
+        let acc = instr shadowed acc index in
+        List.fold_left
+          (fun acc (_, b) -> seq shadowed acc b.Annot.desc)
+          acc arms
+    | Match { scrutinee; arms; default } ->
+        let acc = instr shadowed acc scrutinee in
+        let acc =
+          List.fold_left
+            (fun acc (arm, b) ->
+              let shadowed' =
+                match arm with
+                | MatchCast (Some id, _) -> StringSet.add id.desc shadowed
+                | MatchCast (None, _) | MatchNull -> shadowed
+              in
+              seq shadowed' acc b.Annot.desc)
+            acc arms
+        in
+        seq shadowed acc default.desc
+    | If_annotation { then_body; else_body; _ } ->
+        let acc = seq shadowed acc then_body.desc in
+        Option.fold ~none:acc
+          ~some:(fun b -> seq shadowed acc b.Annot.desc)
+          else_body
+    | Sequence l
+    | ArrayFixed (_, l)
+    | ContBind (_, _, l)
+    | Suspend (_, l)
+    | Resume (_, _, l)
+    | ResumeThrow (_, _, _, l)
+    | ResumeThrowRef (_, _, l)
+    | Switch (_, _, l)
+    | Throw (_, l) ->
+        list shadowed acc l
+    | Call (a, l) | TailCall (a, l) -> list shadowed (instr shadowed acc a) l
+    | Select (a, b, c) | ArraySet (a, b, c) ->
+        instr shadowed (instr shadowed (instr shadowed acc a) b) c
+    | BinOp (_, a, b)
+    | StructSet (a, _, b)
+    | Array (_, a, b)
+    | ArraySegment (_, _, a, b)
+    | ArrayGet (a, b)
+    | CastDesc (a, _, b)
+    | Br_on_cast_desc_eq (_, _, a, b)
+    | Br_on_cast_desc_eq_fail (_, _, a, b) ->
+        instr shadowed (instr shadowed acc a) b
+    | Struct (_, fields) ->
+        List.fold_left
+          (fun acc (_, v) -> Option.fold ~none:acc ~some:(instr shadowed acc) v)
+          acc fields
+    | StructDesc (d, fields) ->
+        List.fold_left
+          (fun acc (_, v) -> Option.fold ~none:acc ~some:(instr shadowed acc) v)
+          (instr shadowed acc d) fields
+    | UnOp (_, a)
+    | Labelled (_, a)
+    | Cast (a, _)
+    | Test (a, _)
+    | NonNull a
+    | StructGet (a, _)
+    | GetDescriptor a
+    | StructDefaultDesc a
+    | ArrayDefault (_, a)
+    | On (a, _)
+    | Br_if (_, a)
+    | Br_table (_, a)
+    | Br_on_null (_, a)
+    | Br_on_non_null (_, a)
+    | Br_on_cast (_, _, a)
+    | Br_on_cast_fail (_, _, a)
+    | ThrowRef a
+    | ContNew (_, a) ->
+        instr shadowed acc a
+    | Let (_, init) | Br (_, init) | Return init ->
+        Option.fold ~none:acc ~some:(instr shadowed acc) init
+    | Get _ | Path _ | Int _ | Float _ | Char _ | String _ | Null | Unreachable
+    | Nop | Hole | StructDefault _ ->
+        acc
+  and list shadowed acc l = List.fold_left (instr shadowed) acc l
+  and seq shadowed acc = function
+    | [] -> acc
+    | ({ desc = Let (bindings, init); _ } : location Ast.instr) :: rest ->
+        let acc = Option.fold ~none:acc ~some:(instr shadowed acc) init in
+        let shadowed' =
+          List.fold_left
+            (fun s (id, _) ->
+              Option.fold ~none:s
+                ~some:(fun (id : Ast.ident) -> StringSet.add id.desc s)
+                id)
+            shadowed bindings
+        in
+        seq shadowed' acc rest
+    | x :: rest -> seq shadowed (instr shadowed acc x) rest
+  in
+  instr StringSet.empty StringSet.empty e
+
+(* First read in [e] of a variable in [assigned] or, when [calls] is true, of a
+   mutable global. Respects inner [Let] and [match] shadowing. *)
+let find_select_read ctx ~assigned ~calls (e : location Ast.instr) =
+  let ( <|> ) o f = match o with Some _ -> o | None -> f () in
+  let conflicts shadowed name =
+    (not (StringSet.mem name shadowed))
+    && (StringSet.mem name assigned || (calls && is_mutable_global ctx name))
+  in
+  let rec instr shadowed (x : location Ast.instr) =
+    match x.desc with
+    | Get id -> if conflicts shadowed id.desc then Some id.info else None
+    | Struct (_, fields) ->
+        List.fold_left
+          (fun acc ((name : Ast.ident), v) ->
+            acc <|> fun () ->
+            match v with
+            | Some e -> instr shadowed e
+            | None ->
+                if conflicts shadowed name.desc then Some name.info else None)
+          None fields
+    | StructDesc (d, fields) ->
+        instr shadowed d <|> fun () ->
+        List.fold_left
+          (fun acc ((name : Ast.ident), v) ->
+            acc <|> fun () ->
+            match v with
+            | Some e -> instr shadowed e
+            | None ->
+                if conflicts shadowed name.desc then Some name.info else None)
+          None fields
+    | Block { block; _ } | Loop { block; _ } | TryTable { block; _ } ->
+        seq shadowed block.desc
+    | While { cond; step; block; _ } ->
+        instr shadowed cond <|> fun () ->
+        Option.bind step (instr shadowed) <|> fun () -> seq shadowed block.desc
+    | If { cond; if_block; else_block; _ } ->
+        instr shadowed cond <|> fun () ->
+        seq shadowed if_block.desc <|> fun () ->
+        Option.bind else_block (fun b -> seq shadowed b.Annot.desc)
+    | Try { block; catches; catch_all; _ } ->
+        seq shadowed block.desc <|> fun () ->
+        List.fold_left
+          (fun acc (_, b) -> acc <|> fun () -> seq shadowed b.Annot.desc)
+          None catches
+        <|> fun () -> Option.bind catch_all (fun b -> seq shadowed b.Annot.desc)
+    | TryCatch { block; arms; _ } ->
+        seq shadowed block.desc <|> fun () ->
+        List.fold_left
+          (fun acc a -> acc <|> fun () -> seq shadowed a.arm_body.desc)
+          None arms
+    | Dispatch { index; arms; _ } ->
+        instr shadowed index <|> fun () ->
+        List.fold_left
+          (fun acc (_, b) -> acc <|> fun () -> seq shadowed b.Annot.desc)
+          None arms
+    | Match { scrutinee; arms; default } ->
+        instr shadowed scrutinee <|> fun () ->
+        List.fold_left
+          (fun acc (arm, b) ->
+            acc <|> fun () ->
+            let shadowed' =
+              match arm with
+              | MatchCast (Some id, _) -> StringSet.add id.desc shadowed
+              | MatchCast (None, _) | MatchNull -> shadowed
+            in
+            seq shadowed' b.Annot.desc)
+          None arms
+        <|> fun () -> seq shadowed default.desc
+    | If_annotation { then_body; else_body; _ } ->
+        seq shadowed then_body.desc <|> fun () ->
+        Option.bind else_body (fun b -> seq shadowed b.Annot.desc)
+    | Sequence l
+    | ArrayFixed (_, l)
+    | ContBind (_, _, l)
+    | Suspend (_, l)
+    | Resume (_, _, l)
+    | ResumeThrow (_, _, _, l)
+    | ResumeThrowRef (_, _, l)
+    | Switch (_, _, l)
+    | Throw (_, l) ->
+        list shadowed l
+    | Call (a, l) | TailCall (a, l) ->
+        instr shadowed a <|> fun () -> list shadowed l
+    | Select (a, b, c) | ArraySet (a, b, c) ->
+        instr shadowed a <|> fun () ->
+        instr shadowed b <|> fun () -> instr shadowed c
+    | BinOp (_, a, b)
+    | StructSet (a, _, b)
+    | Array (_, a, b)
+    | ArraySegment (_, _, a, b)
+    | ArrayGet (a, b)
+    | CastDesc (a, _, b)
+    | Br_on_cast_desc_eq (_, _, a, b)
+    | Br_on_cast_desc_eq_fail (_, _, a, b) ->
+        instr shadowed a <|> fun () -> instr shadowed b
+    | UnOp (_, a)
+    | Set (_, _, a)
+    | Tee (_, a)
+    | Labelled (_, a)
+    | Cast (a, _)
+    | Test (a, _)
+    | NonNull a
+    | StructGet (a, _)
+    | GetDescriptor a
+    | StructDefaultDesc a
+    | ArrayDefault (_, a)
+    | On (a, _)
+    | Br_if (_, a)
+    | Br_table (_, a)
+    | Br_on_null (_, a)
+    | Br_on_non_null (_, a)
+    | Br_on_cast (_, _, a)
+    | Br_on_cast_fail (_, _, a)
+    | ThrowRef a
+    | ContNew (_, a) ->
+        instr shadowed a
+    | Let (_, init) | Br (_, init) | Return init ->
+        Option.bind init (instr shadowed)
+    | Path _ | Int _ | Float _ | Char _ | String _ | Null | Unreachable | Nop
+    | Hole | StructDefault _ ->
+        None
+  and list shadowed l =
+    List.fold_left (fun acc x -> acc <|> fun () -> instr shadowed x) None l
+  and seq shadowed = function
+    | [] -> None
+    | ({ desc = Let (bindings, init); _ } : location Ast.instr) :: rest ->
+        Option.bind init (instr shadowed) <|> fun () ->
+        let shadowed' =
+          List.fold_left
+            (fun s (id, _) ->
+              Option.fold ~none:s
+                ~some:(fun (id : Ast.ident) -> StringSet.add id.desc s)
+                id)
+            shadowed bindings
+        in
+        seq shadowed' rest
+    | x :: rest -> instr shadowed x <|> fun () -> seq shadowed rest
+  in
+  instr StringSet.empty e
+
+(* Report a [?:] condition whose side effects interact with a branch: [select]
+   evaluates both branches before the condition, so a branch that reads a local
+   assigned in [cond] — or a mutable global while [cond] may call — sees the
+   value before [cond] runs. Branches that already carry an eager hazard are
+   skipped so [?:] is not warned twice on the same branch. *)
+let lint_select_order ctx cond t e =
+  if ctx.warn_unused then
+    let assigned = collect_outer_writes cond in
+    let calls = may_call cond in
+    if (not (StringSet.is_empty assigned)) || calls then
+      let check_arm arm =
+        match find_eager_hazard arm with
+        | Some _ -> None
+        | None -> find_select_read ctx ~assigned ~calls arm
+      in
+      let read =
+        match check_arm t with Some _ as r -> r | None -> check_arm e
+      in
+      match read with
+      | Some read ->
+          Error.select_condition_order ctx.diagnostics ~location:cond.info ~read
+      | None -> ()
+
 (* Human-readable name of a binary operator's precedence class, for the
    [precedence] lint's message. The classification and the confusing-mix table
    are shared with the Wax printer — see {!Ast_utils.binop_kind} and
@@ -1327,15 +1722,20 @@ let rec lint_source ctx (i : _ Ast.instr) =
   | Struct (_, fields) ->
       List.iter (fun (_, e) -> Option.iter (lint_source ctx) e) fields
   | StructDesc (d, fields) ->
+      lint_late_operand ~kind:`Struct_desc ctx ~late:d
+        (List.filter_map snd fields);
       lint_source ctx d;
       List.iter (fun (_, e) -> Option.iter (lint_source ctx) e) fields
   | BinOp (op, e1, e2) ->
       lint_precedence ctx op e1 e2;
       lint_source ctx e1;
       lint_source ctx e2
+  | Br_on_cast_desc_eq (_, _, e1, e2) | Br_on_cast_desc_eq_fail (_, _, e1, e2)
+    ->
+      lint_late_operand ~kind:`Branch_desc ctx ~late:e2 [ e1 ];
+      lint_source ctx e1;
+      lint_source ctx e2
   | CastDesc (e1, _, e2)
-  | Br_on_cast_desc_eq (_, _, e1, e2)
-  | Br_on_cast_desc_eq_fail (_, _, e1, e2)
   | StructSet (e1, _, e2)
   | Array (_, e1, e2)
   | ArraySegment (_, _, e1, e2)

@@ -556,16 +556,42 @@ cond ? val_true : val_false
 
 This maps directly to Wasm's `select` instruction.
 
-> **⚠ Warning: both branches are always evaluated.** Unlike the `?:` (or
-> `if`/`else` expression) of most languages, this operator is *not* lazy: it
-> compiles to a `select`, which computes *both* `val_true` and `val_false`
-> before choosing between them. So `cond ? 1 /s x : 0` still divides by `x`
-> even when `cond` is false (trapping if `x` is `0`), and `cond ? f() : g()`
-> calls *both* `f` and `g`. When a branch may trap or has a side effect, use an
-> [`if` expression](#if-expressions) instead: it evaluates only the chosen
-> branch. The
+> **⚠ Warning: both branches are always evaluated, and before `cond`.** Unlike
+> the `?:` (or `if`/`else` expression) of most languages, this operator is *not*
+> lazy: it compiles to a `select`, which evaluates `val_true`, then `val_false`,
+> and **`cond` last** before choosing between them. So `cond ? 1 /s x : 0`
+> still divides by `x` even when `cond` is false (trapping if `x` is `0`),
+> `f() ? g() : h()` calls `g()`, then `h()`, then `f()`, and `(x := 1) ? x : 2`
+> reads `x` before assigning `1`. When a branch may trap or has a side effect,
+> or when `cond`'s side effects interact with the branches, use an
+> [`if` expression](#if-expressions) instead: it evaluates `cond` first and only
+> runs the chosen branch. The
 > [`eager-select` lint](cli.md) (in the `correctness` group, on by default)
-> flags a trapping or effectful operation in a `?:` branch.
+> flags both trapping/effectful branches and conditions whose side effects
+> interact with a branch.
+
+### Evaluation Order
+
+Operands compile directly in WebAssembly's operand stack order, without
+introducing temporary locals. For almost every expression that is left-to-right
+as written. The constructs whose evaluation order differs from reading order
+are:
+
+| Wax syntax | Evaluation order |
+|---|---|
+| `cond ? a : b` | `a`, `b`, then **`cond` last** |
+| `f(args)` (indirect call, `call_ref`) | `args`, then **`f` last** |
+| `(t[i] as &?ft)(args)` (`call_indirect`) | `args`, then **`i` last** |
+| `c.resume(args)`, `c.resume_throw(…)`, `c.resume_throw_ref(…)`, `c.switch(args, tag: t)` | `args`, then **`c` last** |
+| `{ f1: e1, f2: e2 }` | the struct type's **declared field order** |
+| `{ descriptor(d) \| f1: e1, f2: e2 }` | fields (in declared order), then **`d` last** |
+| `br_on_cast 'l descriptor(d) val`, `br_on_cast_fail 'l descriptor(d) val` | `val`, then **`d` last** |
+
+If the order between two operands matters, compute the earlier one first and
+bind it with `let`. This same evaluation order governs [holes](#holes): a hole
+in a late-evaluated position cannot follow an explicit operand evaluated before
+it. The default-on [`eager-select`](cli.md) and [`call-order`](cli.md) warnings
+flag the cases where side effects or traps make these reorderings observable.
 
 ## Control Flow
 
@@ -1162,7 +1188,8 @@ cast is checked when it runs:
 
 The arguments are evaluated before the function reference, because WebAssembly
 takes the reference last: in `pick()(arg())`, `arg()` runs first. Likewise, a
-call through a table evaluates the arguments before the table index.
+call through a table evaluates the arguments before the table index (see
+[Evaluation Order](#evaluation-order)).
 
 ## Imports and Exports
 
@@ -1375,7 +1402,8 @@ given when the field set is ambiguous (several types share it) or absent (a
 
 A field written as a bare name is **punned** to the like-named local or global:
 `{x}` is shorthand for `{x: x}`. Punned and explicit fields mix freely, in any
-order:
+order; field expressions are always evaluated in the struct type's declared
+field order (see [Evaluation Order](#evaluation-order)):
 
 ```wax
 fn make(x: i32, y: i32) -> &point {
@@ -1565,14 +1593,16 @@ fn describe(o: &obj) -> &obj_desc {
 }
 ```
 
-Construction takes the descriptor as an **exact** reference (`&!obj_desc`).
+Construction takes the descriptor as an **exact** reference (`&!obj_desc`),
+evaluated *after* the field expressions (which run in declared field order).
 Reading `.descriptor` gives an `&obj_desc`, or the exact `&!obj_desc` when the
 value's own type is exact. A descriptor-based cast checks that a reference's
 descriptor is a given one: `o as descriptor(d)`, or `as ?descriptor(d)` to allow
 null. The [`br_on_cast` and `br_on_cast_fail`](#labels-and-branches) branches
 accept the same `descriptor(d)` operand in place of a type
 (`br_on_cast 'l descriptor(d) val`, with an optional `?` for the nullable form),
-branching on that descriptor check. The reciprocity, finality and rec-group
+branching on that descriptor check; here `val` is evaluated before `d` (see
+[Evaluation Order](#evaluation-order)). The reciprocity, finality and rec-group
 rules the two types must satisfy are listed under
 [Types → Custom Descriptors](correspondence/types.md#custom-descriptors).
 
@@ -1994,7 +2024,7 @@ handler list.
 
 The receiver of these methods compiles *last*: operands compile in the
 instruction's stack order, which for continuations — as for `call_ref` — puts
-the receiver after the arguments.
+the receiver after the arguments (see [Evaluation Order](#evaluation-order)).
 
 ## Holes
 
@@ -2034,7 +2064,7 @@ fn add_one(x: i32) -> i32 {
 ```
 
 **Holes must come first.** Within an expression, every hole must precede (in
-evaluation order) any explicit value-producing operand. Once a non-hole operand
+[evaluation order](#evaluation-order)) any explicit value-producing operand. Once a non-hole operand
 appears, no further holes may follow it. Explicit operands *after* all the holes
 are fine:
 

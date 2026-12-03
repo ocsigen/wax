@@ -89,3 +89,172 @@ that cannot be observed:
   > fn f3(x: i32) -> i32 { pick()(x) }
   > WAX
   $ wax check -W call-order=warning quiet.wax
+
+The same warning covers struct descriptors, descriptor branches, and struct
+fields written out of declared order:
+
+  $ cat > other_order.wax <<'WAX'
+  > #![feature = "custom-descriptors"]
+  > rec {
+  >     type obj = descriptor obj_desc { x: i32 };
+  >     type obj_desc = describes obj {};
+  > }
+  > type pair = { x: i32, y: i32 };
+  > fn make_desc() -> &!obj_desc { make_desc(); }
+  > fn compute() -> i32 { 1; }
+  > fn get_any() -> &?any { null; }
+  > #[export]
+  > fn struct_desc_call() -> &obj {
+  >     { descriptor(make_desc()) | x: compute() };
+  > }
+  > #[export]
+  > fn struct_desc_trap(a: i32, b: i32) -> &obj {
+  >     { descriptor(make_desc()) | x: a /s b };
+  > }
+  > #[export]
+  > fn branch_desc() -> &obj {
+  >     'hit: do &obj {
+  >         _ = br_on_cast 'hit descriptor(make_desc()) get_any();
+  >         unreachable;
+  >     }
+  > }
+  > #[export]
+  > fn branch_desc_fail() -> &?any {
+  >     'miss: do &?any {
+  >         _ = br_on_cast_fail 'miss ?descriptor(make_desc()) get_any();
+  >         unreachable;
+  >     }
+  > }
+  > #[export]
+  > fn out_of_order_fields() -> &pair {
+  >     { y: compute(), x: compute() };
+  > }
+  > #[export]
+  > fn out_of_order_trap(a: i32, b: i32) -> &pair {
+  >     { y: compute(), x: a /s b };
+  > }
+  > WAX
+  $ wax check -W call-order=warning other_order.wax
+  Warning [call-order]:
+    This descriptor is evaluated after the struct's fields, although it is
+    written before them.
+    ──➤  other_order.wax:12:18
+  10 │ #[export]
+  11 │ fn struct_desc_call() -> &obj {
+  12 │     { descriptor(make_desc()) | x: compute() };
+     ·                  ^^^^^^^^^^^
+     ·                                    ^^^^^^^^^ This field is evaluated first.
+  13 │ }
+  14 │ #[export]
+  Hint:
+    If the order matters, compute this expression first and bind it with 'let'.
+  Warning [call-order]:
+    This descriptor is evaluated after the struct's fields, although it is
+    written before them.
+    ──➤  other_order.wax:16:18
+  14 │ #[export]
+  15 │ fn struct_desc_trap(a: i32, b: i32) -> &obj {
+  16 │     { descriptor(make_desc()) | x: a /s b };
+     ·                  ^^^^^^^^^^^
+     ·                                    ^^^^^^ This field is evaluated first.
+  17 │ }
+  18 │ #[export]
+  Hint:
+    If the order matters, compute this expression first and bind it with 'let'.
+  Warning [call-order]:
+    This descriptor is evaluated after the tested value, although it is written
+    before it.
+    ──➤  other_order.wax:21:40
+  19 │ fn branch_desc() -> &obj {
+  20 │     'hit: do &obj {
+  21 │         _ = br_on_cast 'hit descriptor(make_desc()) get_any();
+     ·                                        ^^^^^^^^^^^
+     ·                                                     ^^^^^^^^^ This value is evaluated first.
+  22 │         unreachable;
+  23 │     }
+  Hint:
+    If the order matters, compute this expression first and bind it with 'let'.
+  Warning [call-order]:
+    This descriptor is evaluated after the tested value, although it is written
+    before it.
+    ──➤  other_order.wax:28:47
+  26 │ fn branch_desc_fail() -> &?any {
+  27 │     'miss: do &?any {
+  28 │         _ = br_on_cast_fail 'miss ?descriptor(make_desc()) get_any();
+     ·                                               ^^^^^^^^^^^
+     ·                                                            ^^^^^^^^^ This value is evaluated first.
+  29 │         unreachable;
+  30 │     }
+  Hint:
+    If the order matters, compute this expression first and bind it with 'let'.
+  Warning [call-order]:
+    This field is evaluated after an earlier-declared field, although it is
+    written before it.
+    ──➤  other_order.wax:34:10
+  32 │ #[export]
+  33 │ fn out_of_order_fields() -> &pair {
+  34 │     { y: compute(), x: compute() };
+     ·          ^^^^^^^^^
+     ·                        ^^^^^^^^^ This field is evaluated first.
+  35 │ }
+  36 │ #[export]
+  Hint:
+    If the order matters, compute this expression first and bind it with 'let'.
+  Warning [call-order]:
+    This field is evaluated after an earlier-declared field, although it is
+    written before it.
+    ──➤  other_order.wax:38:10
+  36 │ #[export]
+  37 │ fn out_of_order_trap(a: i32, b: i32) -> &pair {
+  38 │     { y: compute(), x: a /s b };
+     ·          ^^^^^^^^^
+     ·                        ^^^^^^ This field is evaluated first.
+  39 │ }
+  40 │ 
+  Hint:
+    If the order matters, compute this expression first and bind it with 'let'.
+
+Not reported: pure descriptors, `as descriptor(d)` (which is left-to-right),
+fields in declared order, and out-of-order fields without conflicting effects:
+
+  $ cat > other_quiet.wax <<'WAX'
+  > #![feature = "custom-descriptors"]
+  > rec {
+  >     type obj = descriptor obj_desc { x: i32 };
+  >     type obj_desc = describes obj {};
+  > }
+  > type pair = { x: i32, y: i32 };
+  > fn make_desc() -> &!obj_desc { make_desc(); }
+  > fn compute() -> i32 { 1; }
+  > fn get_any() -> &?any { null; }
+  > #[export]
+  > fn struct_desc_pure_d(d: &!obj_desc) -> &obj {
+  >     { descriptor(d) | x: compute() };
+  > }
+  > #[export]
+  > fn struct_desc_pure_f() -> &obj {
+  >     { descriptor(make_desc()) | x: 1 };
+  > }
+  > #[export]
+  > fn branch_desc_pure(d: &!obj_desc) -> &obj {
+  >     'hit: do &obj {
+  >         _ = br_on_cast 'hit descriptor(d) get_any();
+  >         unreachable;
+  >     }
+  > }
+  > #[export]
+  > fn cast_desc_ltr() -> &obj {
+  >     get_any() as descriptor(make_desc());
+  > }
+  > #[export]
+  > fn in_order_fields() -> &pair {
+  >     { x: compute(), y: compute() };
+  > }
+  > #[export]
+  > fn out_of_order_pure(x: i32, y: i32) -> &pair {
+  >     _ = { pair | y: 1, x: compute() };
+  >     _ = { pair | y: compute(), x: 1 };
+  >     { y, x };
+  > }
+  > WAX
+  $ wax check -W call-order=warning other_quiet.wax
