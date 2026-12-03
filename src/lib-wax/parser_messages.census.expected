@@ -179,7 +179,7 @@
     2x Expecting '=', ']', or an attribute guard.
        <_>This '[' opens the enclosing construct.
     4x Expecting '='.
-    7x Expecting '=>'.
+    8x Expecting '=>'.
     1x Expecting '?', a cast type, or a descriptor operand.
     2x Expecting '?', a descriptor operand, or a reference type.
     1x Expecting '@'.

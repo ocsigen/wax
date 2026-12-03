@@ -964,6 +964,7 @@ let poison () : Ast.location Ast.instr =
                              nl
                                (Ast.Br_table
                                   ( [ lbl; lbl; lbl ],
+                                    None,
                                     nl
                                       (Ast.Sequence
                                          [

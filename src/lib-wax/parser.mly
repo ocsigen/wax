@@ -729,7 +729,7 @@ case_labels:
 | x = label "," rest = case_labels
   { let ls, d = rest in (x :: ls, d) }
 
-(* A [dispatch] bracket: positional, as for a [br_table], or keyed,
+(* A [dispatch] or [br_table] bracket: positional, or keyed,
    [[0 => 'a, TAG => 'b, else 'd]], each entry naming the index it maps. The
    two forms do not mix. *)
 dispatch_cases:
@@ -1378,8 +1378,8 @@ statement:
   { with_loc $sloc (Let (l, i)) }
 | BR l = label i = ioption(expression)
   { with_loc $sloc (Br (l, i)) }
-| BR_TABLE "[" le = case_labels "]" i = expression
-  { let lst, l = le in with_loc $sloc (Br_table (lst @ [l], i)) }
+| BR_TABLE "[" le = dispatch_cases "]" i = expression
+  { let lst, keys, l = le in with_loc $sloc (Br_table (lst @ [l], keys, i)) }
 | RETURN i = ioption(expression) { with_loc $sloc (Return i) }
 | THROW t = tag_name "(" l = expression_list ")"
   { with_loc $sloc (Throw (t, l)) }

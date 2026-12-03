@@ -1409,7 +1409,7 @@ let rec instr prec pp (i : _ instr) =
       branch_ref_desc_instr instr pp "br_on_cast" label nullable i d
   | Br_on_cast_desc_eq_fail (label, nullable, i, d) ->
       branch_ref_desc_instr instr pp "br_on_cast_fail" label nullable i d
-  | Br_table (labels, i) ->
+  | Br_table (labels, keys, i) ->
       let default, cases =
         match List.rev labels with
         | default :: rev_cases -> (default, List.rev rev_cases)
@@ -1420,7 +1420,7 @@ let rec instr prec pp (i : _ instr) =
             ~before:(fun () ->
               keyword pp "br_table";
               space pp ())
-            cases default;
+            ?keys cases default;
           space pp ();
           instr Branch pp i)
   | Dispatch { index; cases; keys; default; arms } ->

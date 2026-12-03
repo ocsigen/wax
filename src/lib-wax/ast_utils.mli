@@ -44,6 +44,17 @@ val lower_dispatch :
     the inverse of {!Recover_dispatch} and is used by both type checking and
     Wax-to-Wasm conversion. *)
 
+val max_dispatch_key : int
+(** The largest key accepted in a keyed [dispatch] or [br_table] bracket. *)
+
+val sparse_keys :
+  Ast.label list -> Ast.label -> (Ast.dispatch_key * Ast.label) list option
+(** [sparse_keys cases default] is the keyed spelling of the table [cases] of a
+    [dispatch] or [br_table] with default [default], when it reads better: when
+    most of the table goes to the default, which the keyed form leaves out.
+    [None] when the last entry is the default (as the keyed form would drop it
+    and so shorten the table) or its index exceeds {!max_dispatch_key}. *)
+
 val synthetic_loop_label : string
 (** Placeholder loop label used only in the discarded type-check lowering (the
     name never reaches emitted Wat; see {!lower_while} and [To_wasm]). *)

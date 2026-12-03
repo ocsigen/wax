@@ -111,9 +111,9 @@ type on_clause = OnLabel of ident * label | OnSwitch of ident
     test. See the [Match] node and {!Ast_utils.lower_match}. *)
 type match_pattern = MatchCast of ident option * reftype | MatchNull
 
-(** A key of a keyed [dispatch] bracket, [k => 'l]: an integer literal, or the
-    name of a constant, an immutable [i32] global whose initializer the typer
-    can evaluate. See the [Dispatch] node. *)
+(** A key of a keyed [dispatch] or [br_table] bracket, [k => 'l]: an integer
+    literal, or the name of a constant, an immutable [i32] global whose
+    initializer the typer can evaluate. See the [Dispatch] node. *)
 type dispatch_key =
   | Key_int of (string, location) annotated
   | Key_global of ident
@@ -223,7 +223,10 @@ type 'info instr_desc =
   | Let of (ident option * valtype option) list * 'info instr option
   | Br of label * 'info instr option
   | Br_if of label * 'info instr
-  | Br_table of label list * 'info instr
+  (* The table, its last label the default, and the bracket as written when
+     it is keyed, as for [Dispatch]: the table is then just the default as
+     parsed, and the one the keys denote once typed. *)
+  | Br_table of label list * (dispatch_key * label) list option * 'info instr
   | Dispatch of {
       index : 'info instr;
       cases : label list;
