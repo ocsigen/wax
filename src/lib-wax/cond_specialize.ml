@@ -174,9 +174,11 @@ let module_ ctx env (fields : location Ast.module_) :
     | Br (l, v) -> Br (l, Option.map sone v)
     | Br_if (l, v) -> Br_if (l, sone v)
     | Br_table (ls, ks, v) -> Br_table (ls, ks, sone v)
-    | Dispatch { index; cases; keys; default; arms } ->
+    | Dispatch { label; typ; index; cases; keys; default; arms } ->
         Dispatch
           {
+            label;
+            typ;
             index = sone index;
             cases;
             keys;
@@ -187,9 +189,11 @@ let module_ ctx env (fields : location Ast.module_) :
                   (l, { body with Annot.desc = sinstrs body.Annot.desc }))
                 arms;
           }
-    | Match { scrutinee; arms; default } ->
+    | Match { label; typ; scrutinee; arms; default } ->
         Match
           {
+            label;
+            typ;
             scrutinee = sone scrutinee;
             arms =
               List.map
@@ -220,8 +224,8 @@ let module_ ctx env (fields : location Ast.module_) :
     | Sequence l -> Sequence (sinstrs l)
     | Select (c, t, e) -> Select (sone c, sone t, sone e)
     | If_annotation _ -> assert false (* handled in [sinstr] *)
-    | ( Unreachable | Nop | Hole | Null | Get _ | Path _ | Char _ | String _
-      | Int _ | Float _ | StructDefault _ ) as x ->
+    | ( Unreachable | Nop | Hole | Null | Fallthrough | Get _ | Path _ | Char _
+      | String _ | Int _ | Float _ | StructDefault _ ) as x ->
         x
   in
   (* Resolve each per-attribute [if <cond>] guard: a determined-true guard is

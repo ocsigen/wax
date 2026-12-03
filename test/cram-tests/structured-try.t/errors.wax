@@ -7,7 +7,7 @@ fn mismatch(k: i32) -> i32 {
     try i32 {
         k;
     } catch {
-        overflow => { _; }
+        overflow => { _; fallthrough; }
         _ => { 0; }
     };
 }

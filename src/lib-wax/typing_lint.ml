@@ -135,32 +135,6 @@ module Error = struct
       ~hint:(text "Add parentheses to make the grouping explicit.")
       (text "Operator precedence here is easy to misread.")
 
-  (* An arm of a [match] or [try] that can finish, and so runs on into the
-     code of the next arm. [location] is the arm's closing brace, [next] the
-     next arm's body. *)
-  let arm_fallthrough context ~location ~next ~construct =
-    warn ~warning:Wax_utils.Warning.Arm_fallthrough ~universal:true context
-      ~location
-      ~related:
-        [
-          {
-            Wax_utils.Diagnostic.location = next;
-            message = text "This next arm then runs too.";
-          };
-        ]
-      ~hint:
-        (match construct with
-        | `Match ->
-            text
-              "To leave the 'match' instead, end the arm with 'return', or put \
-               the 'match' in a labelled 'do' block and end the arm with a \
-               branch to that label."
-        | `Try ->
-            text
-              "To leave the 'try' instead, end the arm with 'return', or give \
-               the 'try' a label and end the arm with a branch to it.")
-      (text "This arm can finish, and then runs on into the next arm.")
-
   (* A condition [a & b] whose operand [value] can be any number while the
      other is a test (0 or 1): only the lowest bit of [value] counts.
      [location] is the [&]. *)
@@ -247,47 +221,6 @@ module Error = struct
                body. For a block that runs once, write 'do'."))
       (text "This loop runs only once: nothing branches back to its start.")
 end
-
-(* Whether a statement sequence can finish normally, read from its shape. Only
-   [Completes] and [Diverges] are certain; anything that depends on branches
-   the shape does not settle (a loop, a labelled block, a nested [match]) is
-   [Unsure], and the fall-through lint then stays quiet. *)
-type completion = Completes | Diverges | Unsure
-
-let rec sequence_completion (l : _ Ast.instr list) =
-  let rec go = function
-    | [] -> Completes
-    | [ i ] -> statement_completion i
-    | i :: rest -> (
-        match statement_completion i with
-        | Diverges -> Diverges
-        | Completes | Unsure -> go rest)
-  in
-  go l
-
-and statement_completion (i : _ Ast.instr) =
-  match i.desc with
-  | Unreachable | Br _ | Br_table _ | Return _ | TailCall _ | Throw _
-  | ThrowRef _ ->
-      Diverges
-  | If { else_block = None; _ } -> Completes
-  | If { if_block; else_block = Some else_block; _ } -> (
-      match
-        (sequence_completion if_block.desc, sequence_completion else_block.desc)
-      with
-      | Diverges, Diverges -> Diverges
-      | Completes, _ | _, Completes -> Completes
-      | _ -> Unsure)
-  | Block { label = None; block; _ } -> sequence_completion block.desc
-  | Sequence l -> sequence_completion l
-  | Block { label = Some _; block; _ } -> (
-      match sequence_completion block.desc with
-      | Completes -> Completes
-      | Diverges | Unsure -> Unsure)
-  | Loop _ | While _ | Match _ | Dispatch _ | TryCatch _ | Try _ | TryTable _
-  | Labelled _ | If_annotation _ ->
-      Unsure
-  | _ -> Completes
 
 let report_loop_runs_once ctx ~location =
   Error.loop_runs_once ctx.diagnostics ~location ~labelled:true
@@ -574,7 +507,7 @@ let rec collect_assigned_locals acc i =
           collect_assigned_locals_list acc b.desc)
         (collect_assigned_locals acc index)
         arms
-  | Match { scrutinee; arms; default } ->
+  | Match { scrutinee; arms; default; _ } ->
       let acc = collect_assigned_locals acc scrutinee in
       let acc =
         List.fold_left
@@ -590,7 +523,7 @@ let rec collect_assigned_locals acc i =
         ~some:(fun b -> collect_assigned_locals_list acc b.Annot.desc)
         else_body
   | Get _ | Path _ | Unreachable | Nop | Hole | Null | Char _ | String _ | Int _
-  | Float _ | StructDefault _ ->
+  | Float _ | StructDefault _ | Fallthrough ->
       acc
 
 (* Accumulate into [acc] the block labels declared anywhere in [i], from the
@@ -689,12 +622,13 @@ let rec collect_labels acc (i : _ Ast.instr) =
   | Throw (_, l)
   | Sequence l ->
       collect_labels_list acc l
-  | Dispatch { index; arms; _ } ->
+  | Dispatch { label; index; arms; _ } ->
       List.fold_left
         (fun acc (_, b) -> collect_labels_list acc b.Annot.desc)
-        (collect_labels acc index) arms
-  | Match { scrutinee; arms; default } ->
-      let acc = collect_labels acc scrutinee in
+        (collect_labels (add acc label) index)
+        arms
+  | Match { label; scrutinee; arms; default; _ } ->
+      let acc = collect_labels (add acc label) scrutinee in
       let acc =
         List.fold_left
           (fun acc (_, b) -> collect_labels_list acc b.Annot.desc)
@@ -709,7 +643,7 @@ let rec collect_labels acc (i : _ Ast.instr) =
         ~some:(fun b -> collect_labels_list acc b.Annot.desc)
         else_body
   | Get _ | Path _ | Unreachable | Nop | Hole | Null | Char _ | String _ | Int _
-  | Float _ | StructDefault _ ->
+  | Float _ | StructDefault _ | Fallthrough ->
       acc
 
 (* The location of a trapping or effectful operation reached on the eagerly-
@@ -765,9 +699,9 @@ let rec find_eager_hazard (e : _ Ast.instr) =
   (* Constants, reads, and allocations of default values never trap; nested
      control constructs guard their sub-expressions, so stop there. *)
   | Get _ | Path _ | Int _ | Float _ | Char _ | String _ | Null | Nop | Hole
-  | StructDefault _ | Block _ | Loop _ | While _ | If _ | TryTable _ | Try _
-  | TryCatch _ | Br _ | Br_if _ | Br_table _ | Dispatch _ | Match _
-  | Br_on_null _ | Br_on_non_null _ | Br_on_cast _ | Br_on_cast_fail _
+  | Fallthrough | StructDefault _ | Block _ | Loop _ | While _ | If _
+  | TryTable _ | Try _ | TryCatch _ | Br _ | Br_if _ | Br_table _ | Dispatch _
+  | Match _ | Br_on_null _ | Br_on_non_null _ | Br_on_cast _ | Br_on_cast_fail _
   | Br_on_cast_desc_eq _ | Br_on_cast_desc_eq_fail _ | Return _ | Select _
   | If_annotation _ ->
       None
@@ -1217,7 +1151,7 @@ let collect_outer_writes (e : location Ast.instr) =
         List.fold_left
           (fun acc (_, b) -> seq shadowed acc b.Annot.desc)
           acc arms
-    | Match { scrutinee; arms; default } ->
+    | Match { scrutinee; arms; default; _ } ->
         let acc = instr shadowed acc scrutinee in
         let acc =
           List.fold_left
@@ -1288,7 +1222,7 @@ let collect_outer_writes (e : location Ast.instr) =
     | Let (_, init) | Br (_, init) | Return init ->
         Option.fold ~none:acc ~some:(instr shadowed acc) init
     | Get _ | Path _ | Int _ | Float _ | Char _ | String _ | Null | Unreachable
-    | Nop | Hole | StructDefault _ ->
+    | Nop | Fallthrough | Hole | StructDefault _ ->
         acc
   and list shadowed acc l = List.fold_left (instr shadowed) acc l
   and seq shadowed acc = function
@@ -1363,7 +1297,7 @@ let find_select_read ctx ~assigned ~calls (e : location Ast.instr) =
         List.fold_left
           (fun acc (_, b) -> acc <|> fun () -> seq shadowed b.Annot.desc)
           None arms
-    | Match { scrutinee; arms; default } ->
+    | Match { scrutinee; arms; default; _ } ->
         instr shadowed scrutinee <|> fun () ->
         List.fold_left
           (fun acc (arm, b) ->
@@ -1427,7 +1361,7 @@ let find_select_read ctx ~assigned ~calls (e : location Ast.instr) =
     | Let (_, init) | Br (_, init) | Return init ->
         Option.bind init (instr shadowed)
     | Path _ | Int _ | Float _ | Char _ | String _ | Null | Unreachable | Nop
-    | Hole | StructDefault _ ->
+    | Fallthrough | Hole | StructDefault _ ->
         None
   and list shadowed l =
     List.fold_left (fun acc x -> acc <|> fun () -> instr shadowed x) None l
@@ -1570,60 +1504,6 @@ let lint_precedence ctx (op : (binop, location) annotated) e1 e2 =
    side-effect-free expression. Runs once over the source rather than in the type
    checker's expression handling. Mirrors the case coverage of
    {!collect_labels}. *)
-(* The closing brace of an arm's body, where the fall-through warning points. *)
-let closing_brace (body : (_, location) Ast.annotated) =
-  let e = body.info.loc_end in
-  { loc_start = { e with pos_cnum = e.pos_cnum - 1 }; loc_end = e }
-
-(* A non-empty arm that certainly finishes runs on into the next arm. An empty
-   arm is how two cases share one body, so it is left alone. *)
-let arm_falls_through (body : (_ Ast.instr list, location) Ast.annotated) =
-  body.desc <> [] && sequence_completion body.desc = Completes
-
-(* Each [match] arm but the default runs on into the next arm, or into the
-   default after the last one. *)
-let lint_match_arms ctx arms default =
-  let rec go = function
-    | body :: (next :: _ as rest) ->
-        if arm_falls_through body then
-          Error.arm_fallthrough ctx.diagnostics ~location:(closing_brace body)
-            ~next:next.Annot.info ~construct:`Match;
-        go rest
-    | [ body ] ->
-        if arm_falls_through body then
-          Error.arm_fallthrough ctx.diagnostics ~location:(closing_brace body)
-            ~next:default.Annot.info ~construct:`Match
-    | [] -> ()
-  in
-  go arms
-
-(* A [try] arm that finishes falls into the next arm, which is the intended
-   "normalize, then handle" idiom when it passes on that arm's payload. Only
-   a fall-through into an arm that takes nothing (a tag with no payload, or a
-   catch-all, without [&]) is reported. The tag is read from the table
-   directly, so that this check does not mark it used. *)
-let lint_try_arms ctx (arms : _ Ast.trycatch_arm list) =
-  let takes_nothing (a : _ Ast.trycatch_arm) =
-    (not a.arm_ref)
-    &&
-    match a.arm_tag with
-    | None -> true
-    | Some tag -> (
-        match Hashtbl.find_opt ctx.tags.tbl tag.desc with
-        | Some (ft : functype) -> ft.params = [||]
-        | None -> false)
-  in
-  let rec go = function
-    | (a : _ Ast.trycatch_arm) :: (next :: _ as rest) ->
-        if arm_falls_through a.arm_body && takes_nothing next then
-          Error.arm_fallthrough ctx.diagnostics
-            ~location:(closing_brace a.arm_body) ~next:next.arm_body.info
-            ~construct:`Try;
-        go rest
-    | [ _ ] | [] -> ()
-  in
-  go arms
-
 let rec lint_source ctx (i : _ Ast.instr) =
   let list l = List.iter (lint_source ctx) l in
   let opt o = Option.iter (lint_source ctx) o in
@@ -1684,7 +1564,6 @@ let rec lint_source ctx (i : _ Ast.instr) =
       Option.iter (fun b -> list b.Annot.desc) catch_all
   | TryCatch { block; arms; _ } ->
       list block.desc;
-      lint_try_arms ctx arms;
       List.iter (fun a -> list a.arm_body.desc) arms
   | Call (t, args) | TailCall (t, args) ->
       lint_source ctx t;
@@ -1760,9 +1639,8 @@ let rec lint_source ctx (i : _ Ast.instr) =
   | Dispatch { index; arms; _ } ->
       lint_source ctx index;
       List.iter (fun (_, b) -> list b.Annot.desc) arms
-  | Match { scrutinee; arms; default } ->
+  | Match { scrutinee; arms; default; _ } ->
       lint_source ctx scrutinee;
-      lint_match_arms ctx (List.map snd arms) default;
       List.iter (fun (_, b) -> list b.Annot.desc) arms;
       list default.desc
   | Let (bindings, body) ->
@@ -1778,5 +1656,5 @@ let rec lint_source ctx (i : _ Ast.instr) =
       list then_body.desc;
       Option.iter (fun b -> list b.Annot.desc) else_body
   | Get _ | Path _ | Unreachable | Nop | Hole | Null | Char _ | String _ | Int _
-  | Float _ | StructDefault _ ->
+  | Float _ | StructDefault _ | Fallthrough ->
       ()

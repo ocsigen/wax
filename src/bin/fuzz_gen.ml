@@ -677,6 +677,8 @@ let tail_match res : Ast.location Ast.instr =
   nl
     (Ast.Match
        {
+         label = None;
+         typ = { params = [||]; results = [||] };
          scrutinee = leaf Eq;
          arms = [ arm Point; arm Pair ];
          default = Ast.no_loc [ ret () ];
@@ -693,6 +695,8 @@ let tail_dispatch res : Ast.location Ast.instr =
   nl
     (Ast.Dispatch
        {
+         label = None;
+         typ = { params = [||]; results = [||] };
          index = gen I32 1;
          cases;
          keys = None;

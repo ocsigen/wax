@@ -194,6 +194,64 @@ fn f() { dispatch x [0 -> 'a, K -> 'b, else 'b] { 'a: { nop; } } }
           body: (nop))))))
 
 ==================
+labelled dispatch with a result type and fallthrough
+==================
+
+fn f() { 'd: dispatch x ['a, else 'b] => i32 { 'a: { fallthrough; } 'b: { 1; } } }
+
+---
+
+(source_file
+  (function_definition
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (dispatch_expression
+        (block_label
+          (label
+            name: (identifier)))
+        index: (identifier)
+        (label
+          name: (identifier))
+        default: (label
+          name: (identifier))
+        type: (primitive_type
+          (identifier))
+        (dispatch_arm
+          label: (label
+            name: (identifier))
+          body: (fallthrough_statement))
+        (dispatch_arm
+          label: (label
+            name: (identifier))
+          body: (integer_literal))))))
+
+==================
+labelled match with a result type
+==================
+
+fn f() { 'm: match v => i32 { null => { fallthrough; } _ => { 0; } } }
+
+---
+
+(source_file
+  (function_definition
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (match_expression
+        (block_label
+          (label
+            name: (identifier)))
+        value: (identifier)
+        type: (primitive_type
+          (identifier))
+        (match_arm
+          body: (fallthrough_statement))
+        default: (match_default
+          body: (integer_literal))))))
+
+==================
 if with block type and else
 ==================
 

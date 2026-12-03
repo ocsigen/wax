@@ -454,6 +454,10 @@
         },
         {
           "type": "STRING",
+          "value": "fallthrough"
+        },
+        {
+          "type": "STRING",
           "value": "br_on_null"
         },
         {
@@ -3556,6 +3560,10 @@
         {
           "type": "SYMBOL",
           "name": "become_statement"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "fallthrough_statement"
         }
       ]
     },
@@ -4151,6 +4159,10 @@
         }
       ]
     },
+    "fallthrough_statement": {
+      "type": "STRING",
+      "value": "fallthrough"
+    },
     "_block_instruction": {
       "type": "CHOICE",
       "members": [
@@ -4456,6 +4468,18 @@
       "type": "SEQ",
       "members": [
         {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "block_label"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
           "type": "STRING",
           "value": "match"
         },
@@ -4466,6 +4490,31 @@
             "type": "SYMBOL",
             "name": "_expression"
           }
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "=>"
+                },
+                {
+                  "type": "FIELD",
+                  "name": "type",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_block_type"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
         },
         {
           "type": "STRING",
@@ -4593,6 +4642,18 @@
       "type": "SEQ",
       "members": [
         {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "block_label"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
           "type": "STRING",
           "value": "dispatch"
         },
@@ -4668,6 +4729,31 @@
         {
           "type": "STRING",
           "value": "]"
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "=>"
+                },
+                {
+                  "type": "FIELD",
+                  "name": "type",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_block_type"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
         },
         {
           "type": "STRING",
@@ -7465,6 +7551,10 @@
               {
                 "type": "STRING",
                 "value": "match"
+              },
+              {
+                "type": "STRING",
+                "value": "fallthrough"
               },
               {
                 "type": "STRING",

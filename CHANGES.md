@@ -22,6 +22,16 @@ grammar keeps none, and both are versioned independently of the toolchain.
   constant known at compile time (an imported global, say) and a key above
   65535 are errors. Converting a WebAssembly module writes a table keyed by
   integer literals when most of its entries go to the default.
+- An arm of a `match`, `dispatch` or `try` that reaches its end now leaves the
+  construct, like a branch of an `if`, and the values it leaves are the
+  construct's result: `let r = match v { p: &point => { p.x; } _ => { 0; } };`.
+  It used to run on into the next arm, so leaving took a labelled block around
+  the construct and a branch at the end of each arm. To keep that behaviour,
+  end the arm with `fallthrough;` (`fallthrough` is now a keyword). `match` and
+  `dispatch` also take a label and a result type, as `if` does:
+  `'m: match v => i32 { … }`, `dispatch k [ … ] => i32 { … }`. Converting from
+  WebAssembly folds a block that the arms of a `match` or `dispatch` branch to
+  into the construct, which then produces the value.
 - A float-to-integer conversion that traps when the value is out of range is
   now a method, `f.trunc_i32_s()` (and `trunc_i32_u`, `trunc_i64_s`,
   `trunc_i64_u`), instead of `f as i32_s_strict`. The `as` conversions always
@@ -85,10 +95,6 @@ grammar keeps none, and both are versioned independently of the toolchain.
   subtype of it always succeeds, yet still runs a check. Shown by default,
   with a fix that writes the ascription `(e : t)` instead. It was part of
   the hidden `redundant-operation`.
-- `arm-fallthrough`: an arm of a `match` or `try` that can finish runs on into
-  the next arm, so `p: &point => { r = p.x; } _ => { r = 0; }` always ends
-  with `r = 0`. Reported when the arm certainly finishes and, for a `try`,
-  when the next arm takes no payload. Wax only.
 - `loop-runs-once`: a `loop` that nothing branches back to runs its body once.
   It replaces `unused-label` for a labelled loop, and also fires on WebAssembly
   text, so a build using `-W all=error` may now stop on it.

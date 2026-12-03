@@ -856,12 +856,12 @@ fi
 # warning that fires on one text form but not the equivalent other is a parity
 # break (e.g. shift-count-overflow, a tautological comparison, a constant trap).
 # Compare the SET of warning codes — locations differ between the two forms —
-# minus the intentionally one-sided lints (precedence, arm-fallthrough,
-# call-order, bitwise-condition and upcast are wax-only: they are about Wax
-# syntax, the arms of a match or try, the written order of a call's operands,
+# minus the intentionally one-sided lints (precedence, call-order,
+# bitwise-condition and upcast are wax-only: they are about Wax
+# syntax, the written order of a call's operands,
 # an infix `&` condition, or `as` where an ascription would do; eager-select's wasm side covers only folded selects; the
 # naming lints fire only while decompiling wasm->wax, never in a `check`).
-parity_excl='precedence|arm-fallthrough|call-order|bitwise-condition|upcast|eager-select|naming-conflict|reserved-word-rename|generated-name|compound-assignment|field-punning|redundant-annotation'
+parity_excl='precedence|call-order|bitwise-condition|upcast|eager-select|naming-conflict|reserved-word-rename|generated-name|compound-assignment|field-punning|redundant-annotation'
 # Value-dependent lints read an operand's VALUE or concrete TYPE. A hole ([_]) or
 # under-specified literal ([{}]) in the decompiled wax hides that from the typer,
 # while the lowered wat exposes the concrete operand to the validator — so a

@@ -71,13 +71,16 @@ fn caml_hash_mix_bigstring(h: i32, b: &eq) -> i32 {
     dispatch (len & 3) [ 'zero_bytes, 'one_byte, 'two_bytes, else 'three_bytes ] {
         'three_bytes: {
             w = dv_get_ui8(view, i + 2) << 16;
+            fallthrough;
         }
         'two_bytes: {
             w |= dv_get_ui8(view, i + 1) << 8;
+            fallthrough;
         }
         'one_byte: {
             w |= dv_get_ui8(view, i);
             h = caml_hash_mix_int(h, w);
+            fallthrough;
         }
         'zero_bytes: {
             h ^ len;

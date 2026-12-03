@@ -63,10 +63,6 @@ type t =
           operator ([+], [-], [*], …), or a comparison with a bitwise operator
           ([&], [|], [^]). The code is correct, but a reader (especially one
           used to C's different table) may misread the grouping. *)
-  | Arm_fallthrough
-      (** A non-last arm of a [match] or [try] can complete normally, so its
-          body runs on into the code of the next arm, which takes no value from
-          it. Wax only: the arms are a Wax construct. *)
   | Loop_runs_once
       (** A [loop] that no branch targets: its body runs once, as a block's
           would. Reported in place of [Unused_label] for a labelled loop. *)

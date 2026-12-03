@@ -210,6 +210,7 @@ fn caml_parse_engine(vtables: &eq, venv: &eq, vcmd: &eq, varg: &eq) -> &eq {
                     // START:
                     state = 0;
                     errflag = 0;
+                    fallthrough;
                 }
                 'loop: {
                     // Fall through
@@ -228,24 +229,22 @@ fn caml_parse_engine(vtables: &eq, venv: &eq, vcmd: &eq, varg: &eq) -> &eq {
                 }
                 'TOKEN_READ: {
                     // TOKEN_READ:
-                    'cont: do {
-                        match varg {
-                            arg: &block => {
-                                env[env_curr_char] =
-                                    (tables[tbl_transl_block] as &block)[arg[0] as i32_u + 1];
-                                env[env_lval] = arg[1];
-                                br 'cont;
-                            }
-                            _ => {
-                                env[env_curr_char] =
-                                    (tables[tbl_transl_const] as &block)[varg as i32_u + 1];
-                                env[env_lval] = 0 as &i31;
-                            }
+                    match varg {
+                        arg: &block => {
+                            env[env_curr_char] =
+                                (tables[tbl_transl_block] as &block)[arg[0] as i32_u + 1];
+                            env[env_lval] = arg[1];
+                        }
+                        _ => {
+                            env[env_curr_char] =
+                                (tables[tbl_transl_const] as &block)[varg as i32_u + 1];
+                            env[env_lval] = 0 as &i31;
                         }
                     }
                     if caml_parser_trace {
                         print_token(tables, state, varg);
                     }
+                    fallthrough;
                 }
                 'testshift: {
                     // Fall through
@@ -271,6 +270,7 @@ fn caml_parse_engine(vtables: &eq, venv: &eq, vcmd: &eq, varg: &eq) -> &eq {
                         res = CALL_ERROR_FUNCTION;
                         br 'exit;
                     }
+                    fallthrough;
                 }
                 'ERROR_DETECTED: {
                     // Fall through
@@ -319,6 +319,7 @@ fn caml_parse_engine(vtables: &eq, venv: &eq, vcmd: &eq, varg: &eq) -> &eq {
                         cmd = loop_state;
                         br 'next;
                     }
+                    fallthrough;
                 }
                 'shift: {
                     // shift:
@@ -326,6 +327,7 @@ fn caml_parse_engine(vtables: &eq, venv: &eq, vcmd: &eq, varg: &eq) -> &eq {
                     if errflag >s 0 {
                         errflag -= 1;
                     }
+                    fallthrough;
                 }
                 'shift_recover: {
                     // Fall through
@@ -343,6 +345,7 @@ fn caml_parse_engine(vtables: &eq, venv: &eq, vcmd: &eq, varg: &eq) -> &eq {
                         res = GROW_STACKS_1;
                         br 'exit;
                     }
+                    fallthrough;
                 }
                 'STACKS_GROWN_1: {
                     // Fall through
@@ -385,6 +388,7 @@ fn caml_parse_engine(vtables: &eq, venv: &eq, vcmd: &eq, varg: &eq) -> &eq {
                         res = GROW_STACKS_2;
                         br 'exit;
                     }
+                    fallthrough;
                 }
                 'STACKS_GROWN_2: {
                     // Fall through

@@ -57,3 +57,9 @@ val suggest_block_result :
 val suggest_if_result :
   Typing_env.module_context -> Lexing.position -> Lexing.position -> unit
 (** Suggest dropping an [if]-expression's redundant [=> t] result type. *)
+
+val suggest_arrow_result :
+  Typing_env.module_context -> Lexing.position -> Lexing.position -> unit
+(** Suggest dropping a [match] or [dispatch]'s redundant [=> t] result type,
+    located between [after] (the end of the scrutinee or case list) and the
+    construct's opening [{] before [limit]. *)
