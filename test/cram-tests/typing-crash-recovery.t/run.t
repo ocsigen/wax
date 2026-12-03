@@ -54,20 +54,20 @@ unconsumed, hence the second error.)
 
   $ cat > match-hole.wax <<'WAX'
   > type t = { x: i32 };
-  > fn f(a: &any) { a; match _ { _p: &t => {} _ => {} } }
+  > fn f(a: &any) { a; match _ { _p: &t => { fallthrough; } _ => {} } }
   > WAX
 
   $ wax check match-hole.wax
   Error: A hole '_' cannot be used as a 'match' scrutinee.
    ──➤  match-hole.wax:2:26
   1 │ type t = { x: i32 };
-  2 │ fn f(a: &any) { a; match _ { _p: &t => {} _ => {} } }
+  2 │ fn f(a: &any) { a; match _ { _p: &t => { fallthrough; } _ => {} } }
     ·                          ^
   3 │ 
   Error: This value remains on the stack.
    ──➤  match-hole.wax:2:17
   1 │ type t = { x: i32 };
-  2 │ fn f(a: &any) { a; match _ { _p: &t => {} _ => {} } }
+  2 │ fn f(a: &any) { a; match _ { _p: &t => { fallthrough; } _ => {} } }
     ·                 ^
   3 │ 
   [128]
@@ -78,7 +78,7 @@ again inside the lowering):
 
   $ cat > match-unbound.wax <<'WAX'
   > type t = { x: i32 };
-  > fn f() { match undefined_var { p: &t => {} _ => {} } }
+  > fn f() { match undefined_var { p: &t => { fallthrough; } _ => {} } }
   > WAX
 
   $ wax check match-unbound.wax 2>&1 | grep -c "is not bound"

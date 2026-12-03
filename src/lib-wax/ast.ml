@@ -225,12 +225,20 @@ type 'info instr_desc =
   | Br_if of label * 'info instr
   | Br_table of label list * 'info instr
   | Dispatch of {
+      label : label option;
+          (** Names the end of the [dispatch], so [br 'l v] leaves it. *)
+      typ : functype;
+          (** The result type, written [=> T]; empty when void or omitted. *)
       index : 'info instr;
       cases : label list;
       default : label;
       arms : (label * ('info instr list, location) annotated) list;
     }
   | Match of {
+      label : label option;
+          (** Names the end of the [match], so [br 'l v] leaves it. *)
+      typ : functype;
+          (** The result type, written [=> T]; empty when void or omitted. *)
       scrutinee : 'info instr;
       arms : (match_pattern * ('info instr list, location) annotated) list;
       default : ('info instr list, location) annotated;
@@ -255,6 +263,11 @@ type 'info instr_desc =
   | On of 'info instr * on_clause list
   | Return of 'info instr option
   | Sequence of 'info instr list
+  | Fallthrough
+      (** [fallthrough;], the last statement of an arm of a [match], [dispatch]
+          or [try] other than the last one: the arm then runs on into the next
+          arm instead of leaving the construct. Only valid there; see
+          {!Ast_utils.arm_exits}. *)
   | Select of 'info instr * 'info instr * 'info instr
   | If_annotation of {
       cond : Wax_wasm.Ast.cond;
@@ -307,7 +320,9 @@ and 'info instr = {
 
 and 'info trycatch_arm = {
   arm_tag : ident option;
+  arm_params : (ident option list, location) annotated option;
   arm_ref : bool;
+  arm_ref_bind : ident option option;
   arm_types : valtype array;
   arm_body : ('info instr list, location) annotated;
 }

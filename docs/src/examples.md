@@ -311,6 +311,55 @@ carrying the narrowed value, and the default trails the outer escape block:
   (return (i32.const 0)))
 ```
 
+## Match Producing a Value
+
+### Wax
+
+An arm that reaches its end leaves the `match`, and its value is the
+`match`'s:
+
+```wax
+type circle = { r: f64 };
+type rect = { w: f64, h: f64 };
+
+#[export = "area"]
+fn area(s: &?eq) -> f64 {
+    match s => f64 {
+        c: &circle => { 3.0 * c.r * c.r; }
+        r: &rect => { r.w * r.h; }
+        _ => { 0.0; }
+    }
+}
+```
+
+### Equivalent WAT
+
+Each arm but the default ends in a branch to the `$join` block around the
+ladder, carrying its value; the default ends that block:
+
+```wat
+(func $area (export "area") (param $s eqref) (result f64)
+  (local $r (ref $rect)) (local $c (ref $circle))
+  (block $join (result f64)
+    (block $default
+      (local.set $r
+        (block $arm_1 (result (ref $rect))
+          (local.set $c
+            (block $arm (result (ref $circle))
+              (drop
+                (br_on_cast $arm_1 eqref (ref $rect)
+                  (br_on_cast $arm eqref (ref $circle) (local.get $s))))
+              (br $default)))
+          (br $join
+            (f64.mul
+              (f64.mul (f64.const 3.0) (struct.get $circle $r (local.get $c)))
+              (struct.get $circle $r (local.get $c))))))
+      (br $join
+        (f64.mul (struct.get $rect $w (local.get $r))
+          (struct.get $rect $h (local.get $r)))))
+    (f64.const 0.0)))
+```
+
 ## Structs and Methods
 
 ### Wax

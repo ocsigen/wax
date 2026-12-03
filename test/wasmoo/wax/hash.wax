@@ -118,13 +118,16 @@ fn caml_hash_mix_string(h: i32, s: &bytes) -> i32 {
     dispatch (len & 3) [ 'zero_bytes, 'one_byte, 'two_bytes, else 'three_bytes ] {
         'three_bytes: {
             w = s[i + 2] as i32_u << 16;
+            fallthrough;
         }
         'two_bytes: {
             w |= s[i + 1] as i32_u << 8;
+            fallthrough;
         }
         'one_byte: {
             w |= s[i] as i32_u;
             h = caml_hash_mix_int(h, w);
+            fallthrough;
         }
         'zero_bytes: {
             h ^ len;

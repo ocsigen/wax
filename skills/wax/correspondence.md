@@ -492,19 +492,27 @@ spellings of a lower-level *shape*, so they lower to that shape and are
 the language guide for the surface syntax: [`dispatch`](language.md#dispatch)
 and [`match`](language.md#match).
 
+Both have the same exit rule: an arm that reaches its end leaves the construct
+with a branch to an *exit block* around the other blocks (named by the
+construct's label, or a readable `$join`), carrying the arm's values, the
+construct's result. An arm that ends in `fallthrough;` gets no branch, and so
+runs on into the next arm's code, nor does one that ends in `return`, a branch
+or the like. The exit block is only there when something needs it: an arm that
+exits, a label, or a result type.
+
 `dispatch` is a jump table. It lowers to one nested block per case with a
-`br_table` in the innermost block and the case bodies (which fall through) after
-their blocks; a `br_table` matching that dense void-switch shape decompiles back
-to `dispatch`:
+`br_table` in the innermost block and the case bodies after their blocks; a
+`br_table` matching that dense void-switch shape decompiles back to `dispatch`:
 
 ```
-(block $big                                    dispatch x ['zero, 'one, else 'big] {
-  (block $one                                    'zero: { … }
-    (block $zero                                 'one:  { … }
-      (br_table $zero $one $big (local.get $x)))   'big:  { … }
-    … 'zero body …)                            }
-  … 'one body …)
-… 'big body …
+(block $join (result i32)                      dispatch x ['zero, 'one, else 'big] => i32 {
+  (block $big                                    'zero: { … }
+    (block $one                                  'one:  { … }
+      (block $zero                               'big:  { … }
+        (br_table $zero $one $big (local.get $x)))   }
+      … 'zero body … (br $join))
+    … 'one body … (br $join))
+  … 'big body …)
 ```
 
 `match` is a multi-way type test. It lowers to a ladder of blocks threading the
@@ -513,12 +521,18 @@ delivering the narrowed value out to its arm; such a ladder decompiles back to
 `match`:
 
 ```
-(block $default (block $arm_1                match v {
+(block $join (block $default (block $arm_1   match v {
   (block $arm (result (ref $point))            p: &point => { … }
     (br_on_null $arm_1                          null      => { … }
       (br_on_cast $arm eqref (ref $point) …)))  _         => { … } }
-  … arm body …) … default …)
+  … arm body … (br $join))
+  … arm body … (br $join))
+ … default …)
 ```
+
+The decompiler also recovers the exit block, and a branch to it that ends an
+arm disappears; an arm of a recovered construct that runs on into the next one
+gets `fallthrough;`.
 
 ## Reference Instructions
 
@@ -775,11 +789,11 @@ A GC array can also be filled from a segment with `arr.init(seg, dest, src, len)
 | `try_table ... catch_ref $tag $l ...` | `try { ... } catch [tag & -> 'l, ...]` |
 | `try_table ... catch_all $l ...` | `try { ... } catch [_ -> 'l, ...]` |
 | `try_table ... catch_all_ref $l ...` | `try { ... } catch [_ & -> 'l, ...]` |
-| `try_table` + block ladder | `try { ... } catch { tag => { ... } tag & => { ... } _ => { ... } }` |
+| `try_table` + block ladder | `try { ... } catch { tag(x) => { ... } tag & e => { ... } _ => { ... } }` |
 | `try ... catch $tag ...` | `try_legacy { ... } catch { tag => { ... } ... }` |
 | `try ... catch_all ...` | `try_legacy { ... } catch { _ => { ... } }` |
 
-Both `try` forms compile to WebAssembly's `try_table` instruction (the current standard): the bracket form is the raw instruction (each clause branches to a label), and the braced structured form adds one block per arm around it — each catch clause branches to its arm's block, the arm bodies are the trailing code between the block ends (so an arm's completion falls into the next arm), and the body's completion escapes past all arms with a single branch carrying the try's value. The decompiler recovers the structured form from exactly that ladder shape (a label on the try is the join block), falling back to the bracket form for any other use of `try_table`. `try_legacy` compiles to the older `try`/`catch` instructions (deprecated but still supported for compatibility), and legacy-instruction modules decompile to it.
+Both `try` forms compile to WebAssembly's `try_table` instruction (the current standard): the bracket form is the raw instruction (each clause branches to a label), and the braced structured form adds one block per arm around it, inside a join block: each catch clause branches to its arm's block, the arm bodies are the trailing code between the block ends, each ending in a branch to the join block carrying the try's value (unless it ends in `fallthrough;` and runs on into the next arm, or does not reach its end), and the body's completion escapes past all arms with a single branch carrying the try's value. The decompiler recovers the structured form from exactly that ladder shape (a label on the try is the join block), falling back to the bracket form for any other use of `try_table`. `try_legacy` compiles to the older `try`/`catch` instructions (deprecated but still supported for compatibility), and legacy-instruction modules decompile to it.
 
 ## Stack Switching Instructions
 

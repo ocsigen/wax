@@ -345,6 +345,7 @@ and rebuild : location instr_desc -> location instr_desc = function
   | Match r ->
       Match
         {
+          r with
           scrutinee = go r.scrutinee;
           arms =
             List.map

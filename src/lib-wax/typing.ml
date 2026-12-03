@@ -274,8 +274,9 @@ module Error = struct
          (if related = [] then "This value remains on the stack."
           else "These values remain on the stack."))
 
-  (* The stack errors at the end of an arm of a [match] or [try] that runs
-     on into the arm after it ([next]): see [arm_exit]. *)
+  (* The stack errors at the end of an arm of a [match], [dispatch] or [try]
+     that runs on into the arm after it ([next]), as its [fallthrough;] says:
+     see [arm_exit]. *)
   let arm_exit_related next =
     [
       {
@@ -286,16 +287,14 @@ module Error = struct
 
   let arm_exit_hint =
     text
-      "End the arm with 'return' or a branch if it should not run on into the \
-       next arm."
+      "Without 'fallthrough;', the arm would leave the construct when it \
+       finishes."
 
   let arm_exit_missing context ~location ~next ~expected =
     if not (Wax_utils.Diagnostic.in_recovery context) then
       report context ~location ~related:(arm_exit_related next)
         ~hint:arm_exit_hint
-        (text
-           "This arm can finish, and then runs on into the next arm, which \
-            takes"
+        (text "This arm runs on into the next arm, which takes"
         ++ (if expected = 1 then text "a value"
             else Message.int expected ++ text "values")
         ++ text "that this arm does not leave.")
@@ -303,17 +302,17 @@ module Error = struct
   let arm_exit_mismatch context ~location ~next ~provided ~expected =
     report context ~location ~related:(arm_exit_related next)
       ~hint:arm_exit_hint
-      ((text "This arm can finish with this value, of type" ++ typ provided)
-      ^^ text ", and then runs on into the next arm, which takes"
-         ++ typ expected
+      (text "This arm runs on into the next arm with this value, of type"
+       ++ typ provided
+      ^^ (text ", but that arm takes" ++ typ expected)
       ^^ text ".")
 
   let arm_exit_leftover context ~location ~next =
     report context ~location ~related:(arm_exit_related next)
       ~hint:arm_exit_hint
       (text
-         "This arm can finish with this value, and then runs on into the next \
-          arm, which takes nothing.")
+         "This arm runs on into the next arm with this value, but that arm \
+          takes nothing.")
 
   let expected_func_type context ~location =
     report context ~location (text "Expected function type.")
@@ -993,6 +992,25 @@ module Error = struct
         ]
       ((text "Several parameters have the same name" ++ name x) ^^ text ".")
 
+  let duplicated_catch_binding context ~location ~prev_loc x =
+    report context ~location
+      ~related:
+        [
+          {
+            Wax_utils.Diagnostic.location = prev_loc;
+            message = text "other binding here";
+          };
+        ]
+      ((text "Several catch bindings have the same name" ++ name x) ^^ text ".")
+
+  let catch_binding_count context ~location ~tag ~expected ~provided =
+    report context ~location
+      (text "This catch arm binds"
+      ++ Message.int provided
+      ++ text (if provided = 1 then "value," else "values,")
+      ++ text "but tag" ++ name tag ++ text "carries" ++ Message.int expected
+      ++ text (if expected = 1 then "value." else "values."))
+
   let constant_expression_required context ~location =
     report context ~location
       (text "Only constant expressions are allowed here.")
@@ -1475,6 +1493,19 @@ module Error = struct
   let expected_ref context ~location =
     report context ~location (text "Expected reference.")
 
+  let parameterized_arms_construct context ~location construct =
+    report context ~location
+      (text "A" ++ Message.code construct
+      ++ text "cannot take parameters, only a result type.")
+
+  let misplaced_fallthrough context ~location =
+    report context ~location
+      ~hint:
+        (text
+           "It can only end an arm of a 'match', 'dispatch' or 'try' that is \
+            followed by another arm.")
+      (text "'fallthrough' is not allowed here.")
+
   let dispatch_duplicate_arm context ~location ~prev_loc x =
     report context ~location
       ~related:
@@ -1485,6 +1516,18 @@ module Error = struct
           };
         ]
       ((text "This dispatch has several cases named" ++ name x) ^^ text ".")
+
+  let dispatch_label_clash context ~location ~label_loc x =
+    report context ~location
+      ~related:
+        [
+          {
+            Wax_utils.Diagnostic.location = label_loc;
+            message = text "dispatch label here";
+          };
+        ]
+      ((text "A dispatch case cannot share the dispatch's own label" ++ name x)
+      ^^ text ".")
 
   (* The Wasm-to-Wax conversion recorded the type a node's value must have (see
      [Ast.instr]'s [expected]) and this run resolved another one, so the Wax about
@@ -3078,29 +3121,33 @@ let arm_exit_key (loc : location) =
 
 let arm_exit ctx loc = Hashtbl.find_opt ctx.arm_exits (arm_exit_key loc)
 
-(* Record where [body], an arm that is not the last one, ends: its closing
-   brace and its last statement, either of which a stack error about the value
-   it leaves for the [next] arm is reported at, and its whole span, which the
-   block it ends carries in a [match] lowering. *)
+(* Record where [body], an arm that runs on into the [next] one, ends: its
+   closing brace and its last statement before [fallthrough;], either of which
+   a stack error about the value it leaves for the [next] arm is reported at,
+   and its whole span, which the block it ends carries in a [match]
+   lowering. *)
 let register_arm_exit ctx (body : (_ Ast.instr list, location) annotated) ~next
     =
   Hashtbl.replace ctx.arm_exits (arm_exit_key body.info) next;
   Hashtbl.replace ctx.arm_exits (arm_exit_key (loc_last_char body.info)) next;
-  match List.rev body.desc with
+  match List.rev (Ast_utils.strip_fallthrough body.desc) with
   | last :: _ -> Hashtbl.replace ctx.arm_exits (arm_exit_key last.info) next
   | [] -> ()
 
-(* Every arm of a [match] runs on into the next one, the last into the
-   default. *)
-let register_match_exits ctx arms (default : (_, location) annotated) =
-  let rec go = function
-    | (_, body) :: ((_, (next : (_, location) annotated)) :: _ as rest) ->
-        register_arm_exit ctx body ~next:next.info;
-        go rest
-    | [ (_, body) ] -> register_arm_exit ctx body ~next:default.info
-    | [] -> ()
+(* Every arm of a [match] that does not exit ([exits]) runs on into the next
+   one, the last into the default. *)
+let register_match_exits ctx ~exits arms (default : (_, location) annotated) =
+  let rec go exits arms =
+    match (exits, arms) with
+    | ( ex :: exits',
+        (_, body) :: ((_, (next : (_, location) annotated)) :: _ as rest) ) ->
+        if not ex then register_arm_exit ctx body ~next:next.info;
+        go exits' rest
+    | [ ex ], [ (_, body) ] ->
+        if not ex then register_arm_exit ctx body ~next:default.info
+    | _ -> ()
   in
-  go arms
+  go exits arms
 
 let pop ctx kind ~location current expected ty st =
   match st with
@@ -3320,6 +3367,17 @@ let field_read_type ctx (f : fieldtype) =
 let unpack_type (f : fieldtype) =
   match f.typ with Value v -> v | Packed _ -> I32
 
+(* Sentinel location for labels synthesised by typer lowerings ([match_labels],
+   [typing_arm_exit]): distinct from both source positions ([>= 0]) and
+   [Ast.no_loc] ([-1]), so synthetic branches neither mark a user label as used
+   nor record editor references, and synthetic block labels never collide with
+   user labels in [used_labels]. *)
+let synthetic_label_loc : location =
+  {
+    loc_start = { Lexing.dummy_pos with pos_cnum = -2 };
+    loc_end = Lexing.dummy_pos;
+  }
+
 let branch_target ctx label =
   let rec find l label =
     match l with
@@ -3337,9 +3395,10 @@ let branch_target ctx label =
         ctx.unresolved_label := true;
         [||]
     | (Some label', res) :: _ when label.desc = label'.Annot.desc ->
-        ctx.used_labels :=
-          IntSet.add label'.info.loc_start.pos_cnum !(ctx.used_labels);
-        record_reference ctx.resolve_links label.info [ label'.info ];
+        if label.info != synthetic_label_loc then (
+          ctx.used_labels :=
+            IntSet.add label'.info.loc_start.pos_cnum !(ctx.used_labels);
+          record_reference ctx.resolve_links label.info [ label'.info ]);
         res
     | _ :: rem -> find rem label
   in
@@ -5395,35 +5454,113 @@ let anon_function_type ctx (sign : functype) =
         : Wax_wasm.Types.Id.t option);
   name
 
+(* Raised by [rebuild_match] / [rebuild_dispatch] when the type-checked
+   lowering is not the block nesting the lowering produces. That shape is
+   guaranteed only when typing SUCCEEDS; an erroneous scrutinee or result type
+   (e.g. a hole that underflows, or a type that failed to resolve) can make the
+   checker recover into a different shape, so the callers catch this and fall
+   back rather than crashing. *)
+exception Match_shape
+
 (* Peel a type-checked [dispatch] lowering (see [Ast_utils.lower_dispatch]) back
    apart: descend [k] case blocks, collecting each case body, and return the
-   [br_table] index together with the bodies in arm order. Deterministic — the
-   lowering we just type-checked guarantees the shape. *)
+   [br_table] index together with the bodies in arm order. *)
 let extract_dispatch wrapper k =
   let body_of w =
-    match w.desc with Ast.Block { block; _ } -> block.desc | _ -> assert false
+    match w.desc with
+    | Ast.Block { block; _ } -> block.desc
+    | _ -> raise Match_shape
   in
   let rec peel block n =
     if n = 0 then
       match block with
       | [ { desc = Ast.Br_table (_, idx); _ } ] -> (idx, [])
-      | _ -> assert false
+      | _ -> raise Match_shape
     else
       match block with
       | head :: tail ->
           let idx, bodies = peel (body_of head) (n - 1) in
           (idx, tail :: bodies)
-      | [] -> assert false
+      | [] -> raise Match_shape
   in
   peel (body_of wrapper) k
+
+(* The label of the block an arm that exits is checked as (see
+   [typing_arm_exit]); outside the source identifier grammar, so no branch in
+   the arm can target it. *)
+let arm_exit_label = "<arm>"
+
+(* How the typer lowers an arm that exits its [match] or [dispatch] (see
+   [Ast_utils.lower_match]): as a block of the construct's result type [typ],
+   whose values a branch carries to the exit block [join]. So the arm is
+   checked as a branch of an [if] is, its trailing value against the result,
+   rather than as code followed by a branch, which would tolerate leftover
+   values. A void construct in statement position has nothing to carry. *)
+let typing_arm_exit ~join ~(typ : functype) ~value
+    (body : (location instr list, location) Ast.annotated) =
+  let mk desc : location instr =
+    { desc; info = body.info; hints = Wax_wasm.Hints.none; expected = Unset }
+  in
+  let join_ref = { join with Annot.info = synthetic_label_loc } in
+  let blk =
+    mk
+      (Block
+         {
+           label = Some { desc = arm_exit_label; info = synthetic_label_loc };
+           typ = { params = [||]; results = typ.results };
+           block = body;
+         })
+  in
+  if value || typ.results <> [||] then [ mk (Br (join_ref, Some blk)) ]
+  else [ blk; mk (Br (join_ref, None)) ]
+
+(* An arm body rebuilt from its typed lowering [typed]: an arm that [exits]
+   was checked as a block (see [typing_arm_exit]), which is unwrapped; one that
+   ended in [fallthrough;], removed by the lowering, gets it back. *)
+let rebuild_arm ~exits (orig : (location instr list, location) Ast.annotated)
+    typed =
+  if exits then
+    match typed with
+    | [ { desc = Ast.Br (_, Some { desc = Ast.Block { block; _ }; _ }); _ } ]
+    | [ { desc = Ast.Block { block; _ }; _ }; { desc = Ast.Br (_, None); _ } ]
+      ->
+        block.desc
+    | _ -> raise Match_shape
+  else
+    match List.rev orig.desc with
+    | ({ desc = Fallthrough; _ } as f) :: _ ->
+        typed
+        @ [
+            {
+              desc = Fallthrough;
+              info = ([||], f.info);
+              hints = f.hints;
+              expected = f.expected;
+            };
+          ]
+    | _ -> typed
+
+(* For each arm body of [bodies] (the arms of a construct but its last one),
+   whether it exits to the exit block [join]: see [Ast_utils.arm_exits]. *)
+let arm_exit_flags ~join bodies =
+  List.map (fun b -> Option.is_some join && Ast_utils.arm_exits b) bodies
+
+(* The contents and result type of a typed [match]/[dispatch] lowering with an
+   exit block ([join]), or the lowering and [typ] as they are without one. *)
+let peel_exit_block ~join typ typed_list =
+  if not join then (typed_list, typ)
+  else
+    match typed_list with
+    | [ { desc = Ast.Block { typ; block; _ }; _ } ] -> (block.desc, typ)
+    | _ -> raise Match_shape
 
 (* Rebuild a typed [dispatch] from the type-checked lowering [typed_list] (the
    outermost case block followed by its trailing body) and the original [arms]
    (for the labels). Arms are in fall-through order, the reverse of the block
    nesting (see [Ast_utils.lower_dispatch]), so we peel against the reversed arm
-   list — outermost first — and reverse the result back. Returns the typed index
-   and arms. *)
-let rebuild_dispatch typed_list arms =
+   list — outermost first — and reverse the result back. [exits] says, for each
+   arm but the last one, whether it exits. Returns the typed index and arms. *)
+let rebuild_dispatch ~exits typed_list arms =
   match (List.rev arms, typed_list) with
   | [], [ { desc = Ast.Br_table (_, idx); _ } ] -> (idx, [])
   | (outer_label, outer_orig) :: rest_arms, outer :: outer_body ->
@@ -5432,10 +5569,11 @@ let rebuild_dispatch typed_list arms =
         List.rev
           ((outer_label, { outer_orig with Annot.desc = outer_body })
           :: List.map2
-               (fun (l, (orig : (_ instr list, location) Ast.annotated)) b ->
-                 (l, { orig with desc = b }))
-               rest_arms rest_bodies) )
-  | _ -> assert false
+               (fun ((l, (orig : (_ instr list, location) Ast.annotated)), ex) b
+                  -> (l, { orig with desc = rebuild_arm ~exits:ex orig b }))
+               (List.combine rest_arms (List.rev exits))
+               rest_bodies) )
+  | _ -> raise Match_shape
 
 (* Peel a type-checked [while] lowering (see [Ast_utils.lower_while]) back to the
    typed condition, continue-expression and body, dropping the synthesised loop,
@@ -5482,14 +5620,7 @@ let rebuild_while ~stepped ~labelled typed_list =
    typed default, and the typed scrutinee (the innermost operand of the test
    chain) — [None] when there are no arms, so the scrutinee never appears in the
    lowering. *)
-(* Raised by [rebuild_match] when the type-checked lowering is not the block
-   nesting the lowering produces. That shape is guaranteed only when typing
-   SUCCEEDS; an erroneous scrutinee (e.g. a hole that underflows, or one whose
-   type failed to resolve) can make the checker recover into a different shape,
-   so the callers catch this and fall back rather than crashing. *)
-exception Match_shape
-
-let rebuild_match typed_list arms =
+let rebuild_match ~exits typed_list arms =
   match arms with
   | [] -> ([], typed_list, None)
   | _ ->
@@ -5536,21 +5667,26 @@ let rebuild_match typed_list arms =
         | [] ->
             (* [blk] is the innermost block (test chain + escape). *)
             ([], scrutinee_of_inner blk)
-        | (pat, orig) :: rest_rev ->
+        | ((pat, orig), ex) :: rest_rev ->
             let inner, arm_body = unwrap pat (block_body blk) in
             let rest, scrut = peel inner rest_rev in
-            ((pat, { orig with Annot.desc = arm_body }) :: rest, scrut)
+            ( ( pat,
+                { orig with Annot.desc = rebuild_arm ~exits:ex orig arm_body }
+              )
+              :: rest,
+              scrut )
       in
-      let arms_rev, scrut = peel escape (List.rev arms) in
+      let arms_rev, scrut = peel escape (List.rev (List.combine arms exits)) in
       (List.rev arms_rev, default, Some scrut)
 
 (* Synthesise the block labels for a [match] lowering: one per arm, then the
    outer [escape] label ([n+1] in all). The [<…>] form is outside the source
    identifier grammar, so it cannot capture a user branch. *)
-let match_labels info arms =
+let match_labels arms =
   List.init
     (List.length arms + 1)
-    (fun k -> { desc = Printf.sprintf "<match%d>" k; info })
+    (fun k ->
+      { desc = Printf.sprintf "<match%d>" k; info = synthetic_label_loc })
 
 (* The scrutinee's external reference type, used as the arm blocks' result type
    (a failed test forwards the scrutinee there). [None] if it is not a single
@@ -5591,6 +5727,21 @@ let rec classify_trailing ctx desc =
   | Try { typ; _ }
   | TryCatch { typ; _ } ->
       if Array.length typ.params = 0 then (false, true) else (false, false)
+  (* Only when it has an exit block anyway (see [lower_arms_construct]), so
+     that a [match] whose arms all leave by [return] compiles as written. *)
+  | Match { label; typ; arms; _ } ->
+      ( false,
+        typ.params = [||]
+        && Ast_utils.needs_exit_block ~label ~typ
+             (List.map (fun (_, (b : _ annotated)) -> b.desc) arms) )
+  | Dispatch { label; typ; arms; _ } ->
+      ( false,
+        typ.params = [||]
+        && Ast_utils.needs_exit_block ~label ~typ
+             (match List.rev arms with
+             | [] -> []
+             | _ :: rev ->
+                 List.rev_map (fun (_, (b : _ annotated)) -> b.desc) rev) )
   | Cast (e, _) -> (is_null_initializer e, false)
   | Select (_, a, b) ->
       (* Needs the context iff a branch does; a select is not itself a
@@ -5803,7 +5954,7 @@ let rec count_holes i =
      to, so no hole at this level draws from the stack. *)
   | Block _ | Loop _ | While _ | TryTable _ | Try _ | TryCatch _
   | If_annotation _ | Dispatch _ | Match _ | StructDefault _ | Char _ | String _
-  | Int _ | Float _ | Get _ | Path _ | Null | Unreachable | Nop
+  | Int _ | Float _ | Get _ | Path _ | Null | Unreachable | Nop | Fallthrough
   | Let (_, None)
   | Br (_, None)
   | Return None ->
@@ -5983,6 +6134,9 @@ and instruction_typed ctx i : _ hole_st -> _ hole_st * (_ array * _) instr =
   | Block _ | Dispatch _ | Match _ | Loop _ | While _ | If _ | If_annotation _
   | TryTable _ | Try _ | TryCatch _ ->
       type_block_construct ctx i
+  | Fallthrough ->
+      Error.misplaced_fallthrough ctx.diagnostics ~location:i.info;
+      return_expression i Fallthrough (Cell.make Error)
   | (Unreachable | Nop) as desc ->
       (* [unreachable] and [nop] are statements that yield no value; they are
          only meaningful in statement (top-level) position, where
@@ -7091,6 +7245,8 @@ and annotate_omitted_block : 'a. valtype -> 'a instr -> 'a instr =
     | Try b -> Try { b with typ = fill b.typ }
     | TryCatch b -> TryCatch { b with typ = fill b.typ }
     | If b -> If { b with typ = fill b.typ }
+    | Dispatch b -> Dispatch { b with typ = fill b.typ }
+    | Match b -> Match { b with typ = fill b.typ }
     | d -> d
   in
   { operand with desc }
@@ -8961,95 +9117,14 @@ and type_block_construct ctx i =
           return_statement i
             (Block { label; typ; block = { blkloc with desc = instrs' } })
             results)
-  | Dispatch { index; cases; default; arms } ->
-      (* The case (arm) labels become distinct block labels in the lowering and
-         key the arm bodies, so they must be distinct. *)
-      let rec check_dups seen = function
-        | [] -> ()
-        | ((l : Ast.ident), _) :: r ->
-            (match List.assoc_opt l.desc seen with
-            | Some prev_loc ->
-                Error.dispatch_duplicate_arm ctx.diagnostics ~location:l.info
-                  ~prev_loc l
-            | None -> ());
-            check_dups ((l.desc, l.info) :: seen) r
-      in
-      check_dups [] arms;
-      let index, _ =
-        reject_control_holes ctx ~construct:"dispatch" ~role:"index"
-          ~recovery:(Ast.Int "0") index
-      in
-      (* Type-check against the equivalent blocks (see [Ast_utils.lower_dispatch])
-         as a void block body — the outermost case block followed by the first
-         arm's trailing body. This validates the index is an [i32], every
-         [br_table] target resolves to a 0-ary label, and each case body is
-         well-typed. Then rebuild a typed [Dispatch], preserving the high-level
-         form for the formatter and for the identical re-lowering in [To_wasm]. *)
-      let lowered =
-        Ast_utils.lower_dispatch ~block_info:i.info ~index ~cases ~default ~arms
-      in
-      (* In expression position the dispatch is checked in isolation (a void
-         block body); a divergence in the trailing case body is propagated only
-         in statement position — see [toplevel_instruction]. *)
-      let typed = block ctx i.info None [||] [||] [||] lowered in
-      let index', arms' = rebuild_dispatch typed arms in
-      return_statement i
-        (Dispatch { index = index'; cases; default; arms = arms' })
-        [||]
-  | Match { scrutinee; arms; default } ->
-      (* Type-check against the nested type-test ladder (see
-         [Ast_utils.lower_match]): the scrutinee is threaded once through a
-         [br_on_cast]/[br_on_null] chain whose tests branch out to the arm
-         blocks. The arm bodies must diverge (a block's result is supplied only
-         on the matching-branch path); the lowered block check enforces this.
-         Rebuild a typed [Match] for the formatter and the identical re-lowering
-         in [To_wasm]. The scrutinee is threaded into the lowering and typed
-         there (so a hole draws its type from the enclosing test); it is then
-         recovered from the typed form rather than typed a second time. *)
-      let scrutinee, scrut_had_holes =
-        reject_control_holes ctx ~construct:"match" ~role:"scrutinee"
-          ~recovery:Ast.Null scrutinee
-      in
-      let labels = match_labels i.info arms in
-      register_match_exits ctx arms default;
-      let lowered =
-        Ast_utils.lower_match ~arm_info:(Some Fun.id) ~block_info:i.info ~labels
-          ~scrutinee ~arms ~default
-      in
-      let typed = block ctx i.info None [||] [||] [||] lowered in
-      let arms', default', scrut_opt =
-        (* On an erroneous scrutinee the typed lowering may not peel apart into
-           the expected block nesting; recover with empty arm/default bodies (the
-           module is already being rejected — the rebuilt node only feeds the
-           formatter/editor) and type the scrutinee on its own, rather than
-           crashing. *)
-        try rebuild_match typed arms
-        with Match_shape ->
-          ( List.map
-              (fun (pat, (orig : (_ instr list, location) Ast.annotated)) ->
-                (pat, { orig with desc = [] }))
-              arms,
-            [],
-            None )
-      in
-      let scrut' = match_recover_scrutinee ctx scrutinee scrut_opt in
-      (* The chain's casts require a reference scrutinee; flag a non-reference
-         here (the failed cast in the lowered form reports at the same spot).
-         Skip it when the scrutinee was a rejected hole — the replacement
-         [Unreachable] is not a reference and would cascade a spurious error. *)
-      (if not scrut_had_holes then
-         match match_scrut_reftype ctx scrut' with
-         | Some _ -> ()
-         | None ->
-             Error.expected_ref ctx.diagnostics ~location:(snd scrut'.info));
-      return_statement i
-        (Match
-           {
-             scrutinee = scrut';
-             arms = arms';
-             default = { default with desc = default' };
-           })
-        [||]
+  | Dispatch _ | Match _ ->
+      (* Type the lowering (see [lower_arms_construct]), whose exit block is
+         typed as an expression-position block: its result is inferred when it
+         is not written. *)
+      let _, lowered, rebuild = lower_arms_construct ctx i ~value:true in
+      let blk = match lowered with [ b ] -> b | _ -> assert false in
+      let* blk' = type_block_construct ctx blk in
+      return_statement i (rebuild [ blk' ]) (fst blk'.info)
   | Loop { label; typ; block = { desc = instrs; _ } as blkloc } -> (
       if Array.length typ.params > 0 then
         Error.parameterized_block_expression ctx.diagnostics ~location:i.info;
@@ -11146,11 +11221,41 @@ and check_instruction_typed ctx expected (i : location instr) =
           [| result_cell |]
       in
       return (node, reinfer)
+  | (Dispatch _ | Match _) when has_expectation expected ->
+      (* Through the exit block of the lowering (see [lower_arms_construct]),
+         checked as a [do] block is: [expected] reaches the arms' values. *)
+      let _, lowered, rebuild = lower_arms_construct ctx i ~value:true in
+      let blk = match lowered with [ b ] -> b | _ -> assert false in
+      let* blk', reinfer = check_instruction_typed ctx expected blk in
+      (if ctx.suggest then
+         match (i.desc, fst blk'.info) with
+         | Match { label; typ; scrutinee; arms; _ }, [| result_cell |]
+           when block_result_redundant ctx typ ~expected ~result_cell
+                && Ast_utils.needs_exit_block ~label
+                     ~typ:{ typ with results = [||] }
+                     (List.map (fun (_, (b : _ annotated)) -> b.desc) arms) ->
+             Typing_suggest.suggest_arrow_result ctx scrutinee.info.loc_end
+               i.info.loc_end
+         | Dispatch { label; typ; default; arms; _ }, [| result_cell |]
+           when block_result_redundant ctx typ ~expected ~result_cell
+                && Ast_utils.needs_exit_block ~label
+                     ~typ:{ typ with results = [||] }
+                     (match List.rev arms with
+                     | [] -> []
+                     | _ :: rev ->
+                         List.rev_map (fun (_, (b : _ annotated)) -> b.desc) rev)
+           ->
+             Typing_suggest.suggest_arrow_result ctx default.info.loc_end
+               i.info.loc_end
+         | _ -> ());
+      let* node = return_statement i (rebuild [ blk' ]) (fst blk'.info) in
+      return (node, reinfer)
   | TryCatch { label; typ; block = { desc = body; _ } as blkloc; arms }
     when has_expectation expected ->
-      (* As [Try] above. Only the last arm's completion delivers the try's
-         value (the earlier ones fall into the next arm), but typing the arms
-         against the inferring cell [r] collects it like the body's. *)
+      (* As [Try] above. The last arm and every earlier arm that exits deliver
+         the try's value (the others end in [fallthrough;] and feed the next
+         arm); typing the arms against the inferring cell [r] collects them
+         like the body's. *)
       if Array.length typ.params > 0 then
         Error.parameterized_block_expression ctx.diagnostics ~location:i.info;
       let result_cell = context_result_cell ctx typ ~expected in
@@ -11248,6 +11353,64 @@ and typed_call_args ctx l param_types =
    and check the whole tuple, as before. *)
 and check_against ctx expected i =
   match expected with
+  | [| ty |] when is_inferring ty && arm_exit_block ty i ->
+      (* An arm that exits a [match] or [dispatch] whose result is inferred or
+         checked: typed against the shared [Collecting] cell [ty] (routing a
+         trailing construction through [cs.declared] when present, as
+         [block_keep_bool] does, and snapshotting the natural type before
+         resolving it). *)
+      let label, block, cs =
+        match (i.desc, Cell.get ty) with
+        | Block { label; block; _ }, Collecting cs -> (label, block, cs)
+        | _ -> assert false
+      in
+      let body' =
+        match cs.declared with
+        | Some result ->
+            let trailing_construction, trailing_nested_block =
+              match List.rev block.desc with
+              | last :: _ -> classify_trailing ctx last.desc
+              | [] -> (false, false)
+            in
+            if trailing_construction then cs.needed <- true;
+            let result_routing = if trailing_nested_block then ty else result in
+            with_empty_stack ctx ~location:block.Annot.info ~kind:Block
+              (let* body', _ =
+                 block_contents
+                   {
+                     ctx with
+                     control_types = (label, [| ty |]) :: ctx.control_types;
+                   }
+                   [| result_routing |] block.desc
+               in
+               fun st ->
+                 (match st with
+                 | Cons (loc', tv, _) ->
+                     cs.collected <-
+                       (loc', Cell.make (Cell.get tv)) :: cs.collected
+                 | Empty | Unreachable | Poisoned -> ());
+                 let st, () =
+                   pop_args ctx `Output ~location:block.Annot.info [| result |]
+                     st
+                 in
+                 let body' =
+                   match standalone_valtype ctx result with
+                   | Some iv ->
+                       fill_divergent_tail cs (declared_form iv) [| result |]
+                         body'
+                   | None -> body'
+                 in
+                 (st, body'))
+        | None -> collect_into ctx block.Annot.info label ~cs ~r:ty block.desc
+      in
+      return_statement i
+        (Block
+           {
+             label;
+             typ = { params = [||]; results = [||] };
+             block = { block with desc = body' };
+           })
+        [| ty |]
   | [| ty |] when is_inferring ty ->
       (* The block's result type is being inferred: synthesize the branched
          value and record it (a plain [check_instruction] would discard it, as
@@ -11267,6 +11430,15 @@ and check_against ctx expected i =
       let* i' = instruction ctx i in
       check_subtypes ctx ~location:(snd i'.info) (fst i'.info) expected;
       return i'
+
+(* Whether [i] is the block an arm that exits is checked as, delivering to the
+   inferred or checked result cell [ty]. *)
+and arm_exit_block ty (i : location instr) =
+  match (i.desc, Cell.get ty) with
+  | ( Block { label = Some { desc; _ }; typ = { params = [||]; results }; _ },
+      Collecting _ ) ->
+      desc = arm_exit_label && Array.length results <= 1
+  | _ -> false
 
 and type_indirect_call ctx i i' l =
  (* Arguments are pushed first, then the callee reference, then [call_ref]. The
@@ -11736,6 +11908,200 @@ and mem_call_arguments ctx l : _ -> _ * _ list =
    there). With no arms the lowering is the default alone and the scrutinee is
    discarded, so type it in isolation, giving each hole an [Error] cell so a bare
    hole scrutinee does not crash [pop_parameter]. *)
+(* Lower a [match] or [dispatch] for type checking (see
+   [Ast_utils.lower_match], [Ast_utils.lower_dispatch]). Returns whether the
+   lowering has an exit block (then it is that single block), the lowering, and
+   a function rebuilding the typed construct from its typed lowering, so that
+   the formatter and [To_wasm]'s identical re-lowering see the high-level form.
+   [value] is set in expression position, where the construct produces a value
+   and so always has an exit block, whose result is inferred when it is not
+   written. *)
+and lower_arms_construct ctx i ~value =
+  let exit_label (label : label option) name =
+    match label with
+    | Some l -> l
+    | None -> { desc = name; info = synthetic_label_loc }
+  in
+  (* Nothing on the stack enters an arm: report parameters and drop them. *)
+  let no_params construct (typ : functype) =
+    if typ.params = [||] then typ
+    else (
+      Error.parameterized_arms_construct ctx.diagnostics ~location:i.info
+        construct;
+      { typ with params = [||] })
+  in
+  (* A result type the typer dropped as redundant is put back when nothing
+     else needs the exit block: a statement-position construct gets one only
+     then, so the type must stay written for it to round-trip. *)
+  let keep_typ ~label ~(typ : functype) (typ' : functype) bodies =
+    if
+      typ'.results = [||] && typ.results <> [||]
+      && not
+           (Ast_utils.needs_exit_block ~label
+              ~typ:{ typ with results = [||] }
+              bodies)
+    then typ
+    else typ'
+  in
+  match i.desc with
+  | Dispatch { label; typ; index; cases; default; arms } ->
+      let typ = no_params "dispatch" typ in
+      (* The case (arm) labels become distinct block labels in the lowering and
+         key the arm bodies, so they must be distinct from each other and from
+         the dispatch's own label (whose exit block encloses them). *)
+      let label_clashes = ref false in
+      let rec check_dups seen = function
+        | [] -> ()
+        | ((l : Ast.ident), _) :: r ->
+            (match label with
+            | Some dl when dl.desc = l.desc ->
+                label_clashes := true;
+                Error.dispatch_label_clash ctx.diagnostics ~location:l.info
+                  ~label_loc:dl.info l
+            | _ -> ());
+            (match List.assoc_opt l.desc seen with
+            | Some prev_loc ->
+                Error.dispatch_duplicate_arm ctx.diagnostics ~location:l.info
+                  ~prev_loc l
+            | None -> ());
+            check_dups ((l.desc, l.info) :: seen) r
+      in
+      check_dups [] arms;
+      let index, _ =
+        reject_control_holes ctx ~construct:"dispatch" ~role:"index"
+          ~recovery:(Ast.Int "0") index
+      in
+      (* Every arm but the last one. *)
+      let bodies =
+        match List.rev arms with
+        | [] -> []
+        | _ :: rev -> List.rev_map (fun (_, (b : _ annotated)) -> b.desc) rev
+      in
+      let join_label = if !label_clashes then None else label in
+      let join =
+        if value || Ast_utils.needs_exit_block ~label ~typ bodies then
+          Some (exit_label join_label "<dispatch>", typ)
+        else None
+      in
+      let exits = arm_exit_flags ~join bodies in
+      (* An arm that does not exit runs on into the next one. *)
+      List.iteri
+        (fun k ((_, body), ex) ->
+          if not ex then
+            register_arm_exit ctx body ~next:(snd (List.nth arms (k + 1))).info)
+        (List.combine
+           (List.filteri (fun k _ -> k < List.length bodies) arms)
+           exits);
+      let lowered =
+        Ast_utils.lower_dispatch
+          ?exit:
+            (Option.map
+               (fun (j, typ) -> typing_arm_exit ~join:j ~typ ~value)
+               join)
+          ~block_info:i.info ~join ~index ~cases ~default ~arms ()
+      in
+      let rebuild typed =
+        let typ', index', arms' =
+          try
+            let typed, typ' =
+              peel_exit_block ~join:(Option.is_some join) typ typed
+            in
+            let index', arms' = rebuild_dispatch ~exits typed arms in
+            (typ', index', arms')
+          with Match_shape ->
+            ( typ,
+              match_recover_scrutinee ctx index None,
+              List.map
+                (fun (l, (orig : (_ instr list, location) Ast.annotated)) ->
+                  (l, { orig with desc = [] }))
+                arms )
+        in
+        Dispatch
+          {
+            label;
+            typ = keep_typ ~label ~typ typ' bodies;
+            index = index';
+            cases;
+            default;
+            arms = arms';
+          }
+      in
+      (Option.is_some join, lowered, rebuild)
+  | Match { label; typ; scrutinee; arms; default } ->
+      let typ = no_params "match" typ in
+      (* The lowering is a nested type-test ladder: the scrutinee is threaded
+         once through a [br_on_cast]/[br_on_null] chain whose tests branch out
+         to the arm blocks. The scrutinee is typed there (so a hole draws its
+         type from the enclosing test); it is then recovered from the typed
+         form rather than typed a second time (which reported every scrutinee
+         error twice and crashed on a bare hole scrutinee). *)
+      let scrutinee, scrut_had_holes =
+        reject_control_holes ctx ~construct:"match" ~role:"scrutinee"
+          ~recovery:Ast.Null scrutinee
+      in
+      let labels = match_labels arms in
+      let bodies = List.map (fun (_, (b : _ annotated)) -> b.desc) arms in
+      let join =
+        if value || Ast_utils.needs_exit_block ~label ~typ bodies then
+          Some (exit_label label "<match>", typ)
+        else None
+      in
+      let exits = arm_exit_flags ~join bodies in
+      register_match_exits ctx ~exits arms default;
+      let lowered =
+        Ast_utils.lower_match
+          ?exit:
+            (Option.map
+               (fun (j, typ) -> typing_arm_exit ~join:j ~typ ~value)
+               join)
+          ~arm_info:(Some Fun.id) ~block_info:i.info ~join ~labels ~scrutinee
+          ~arms ~default ()
+      in
+      let rebuild typed =
+        let typ', arms', default', scrut_opt =
+          (* On an erroneous scrutinee the typed lowering may not peel apart
+             into the expected block nesting; recover with empty arm/default
+             bodies (the module is already being rejected — the rebuilt node
+             only feeds the formatter/editor) and type the scrutinee on its
+             own, rather than crashing. *)
+          try
+            let typed, typ' =
+              peel_exit_block ~join:(Option.is_some join) typ typed
+            in
+            let arms', default', scrut_opt = rebuild_match ~exits typed arms in
+            (typ', arms', default', scrut_opt)
+          with Match_shape ->
+            ( typ,
+              List.map
+                (fun (pat, (orig : (_ instr list, location) Ast.annotated)) ->
+                  (pat, { orig with desc = [] }))
+                arms,
+              [],
+              None )
+        in
+        let scrut' = match_recover_scrutinee ctx scrutinee scrut_opt in
+        (* The chain's casts require a reference scrutinee; flag a
+           non-reference here (the failed cast in the lowered form reports at
+           the same spot). Skip it when the scrutinee was a rejected hole — the
+           replacement [Unreachable] is not a reference and would cascade a
+           spurious error. *)
+        (if not scrut_had_holes then
+           match match_scrut_reftype ctx scrut' with
+           | Some _ -> ()
+           | None ->
+               Error.expected_ref ctx.diagnostics ~location:(snd scrut'.info));
+        Match
+          {
+            label;
+            typ = keep_typ ~label ~typ typ' bodies;
+            scrutinee = scrut';
+            arms = arms';
+            default = { default with desc = default' };
+          }
+      in
+      (Option.is_some join, lowered, rebuild)
+  | _ -> assert false
+
 and match_recover_scrutinee ctx scrutinee = function
   | Some scrut' -> scrut'
   | None ->
@@ -11898,81 +12264,23 @@ and toplevel_instruction ctx i : stack -> stack * 'b =
         results
   | Nop -> return_statement i Nop [||]
   | Unreachable -> return_statement i Unreachable [||] |> unreachable
-  | Dispatch { index; cases; default; arms } ->
-      (* As a statement, type-check the lowering (see [Ast_utils.lower_dispatch])
-         as a sequence in the current stack — so a divergence in the trailing
-         case body (e.g. every case ends in [return]) propagates, as it would for
-         the equivalent blocks. *)
-      let rec check_dups seen = function
-        | [] -> ()
-        | ((l : Ast.ident), _) :: r ->
-            (match List.assoc_opt l.desc seen with
-            | Some prev_loc ->
-                Error.dispatch_duplicate_arm ctx.diagnostics ~location:l.info
-                  ~prev_loc l
-            | None -> ());
-            check_dups ((l.desc, l.info) :: seen) r
-      in
-      check_dups [] arms;
-      let index, _ =
-        reject_control_holes ctx ~construct:"dispatch" ~role:"index"
-          ~recovery:(Ast.Int "0") index
-      in
-      let lowered =
-        Ast_utils.lower_dispatch ~block_info:i.info ~index ~cases ~default ~arms
-      in
-      let* typed, _ = block_contents ctx [||] lowered in
-      let index', arms' = rebuild_dispatch typed arms in
-      return_statement i
-        (Dispatch { index = index'; cases; default; arms = arms' })
-        [||]
-  | Match { scrutinee; arms; default } ->
-      (* As a statement, type-check the lowering (see [Ast_utils.lower_match]) in
-         the current stack, so the void escape block's fall-through (the no-match
-         path through the default) propagates. The scrutinee is threaded into the
-         lowering and typed there; it is then recovered from the typed form
-         rather than typed a second time (which reported every scrutinee error
-         twice and crashed on a bare hole scrutinee). *)
-      let scrutinee, scrut_had_holes =
-        reject_control_holes ctx ~construct:"match" ~role:"scrutinee"
-          ~recovery:Ast.Null scrutinee
-      in
-      let labels = match_labels i.info arms in
-      register_match_exits ctx arms default;
-      let lowered =
-        Ast_utils.lower_match ~arm_info:(Some Fun.id) ~block_info:i.info ~labels
-          ~scrutinee ~arms ~default
-      in
-      let* typed, _ = block_contents ctx [||] lowered in
-      let arms', default', scrut_opt =
-        (* On an erroneous scrutinee the typed lowering may not peel apart into
-           the expected block nesting; recover with empty arm/default bodies (the
-           module is already being rejected — the rebuilt node only feeds the
-           formatter/editor) and type the scrutinee on its own, rather than
-           crashing. *)
-        try rebuild_match typed arms
-        with Match_shape ->
-          ( List.map
-              (fun (pat, (orig : (_ instr list, location) Ast.annotated)) ->
-                (pat, { orig with desc = [] }))
-              arms,
-            [],
-            None )
-      in
-      let scrut' = match_recover_scrutinee ctx scrutinee scrut_opt in
-      (if not scrut_had_holes then
-         match match_scrut_reftype ctx scrut' with
-         | Some _ -> ()
-         | None ->
-             Error.expected_ref ctx.diagnostics ~location:(snd scrut'.info));
-      return_statement i
-        (Match
-           {
-             scrutinee = scrut';
-             arms = arms';
-             default = { default with desc = default' };
-           })
-        [||]
+  | Dispatch _ | Match _ -> (
+      (* As a statement, type-check the lowering (see [lower_arms_construct]).
+         Without an exit block it is typed as a sequence in the current stack,
+         so a divergence in the last arm (e.g. every arm ends in [return])
+         propagates, as it would for the equivalent blocks. *)
+      let join, lowered, rebuild = lower_arms_construct ctx i ~value:false in
+      match (join, lowered) with
+      | true, [ blk ] ->
+          let* blk' = toplevel_instruction ctx blk in
+          return_statement i (rebuild [ blk' ]) (fst blk'.info)
+      | _ ->
+          let* typed, _ = block_contents ctx [||] lowered in
+          return_statement i (rebuild typed) [||])
+  | Fallthrough ->
+      (* Removed by the lowering where it is allowed. *)
+      Error.misplaced_fallthrough ctx.diagnostics ~location:i.info;
+      return_statement i Fallthrough [||]
   | TailCall _ | Br _ | Br_table _ | Throw _ | ThrowRef _ | Return _ ->
       let* res = with_holes ctx i (fun () -> instruction ctx i) in
       return res |> unreachable
@@ -12052,40 +12360,144 @@ and type_trycatch_arms ctx label ~results arms =
      [check_trytable_catches]' tag validation (a caught tag must have no
      results). *)
   let entry arm =
-    let payload =
+    let tag_found, payload =
       match arm.arm_tag with
       | Some tag -> (
           match Tbl.find ctx.diagnostics ctx.tags tag with
           | Some { params; results = r } ->
               if r <> [||] then
                 Error.tag_with_results ctx.diagnostics ~location:tag.info;
-              Array.map (fun p -> param_type p) params
-          | None -> [||])
-      | None -> [||]
+              (true, Array.map (fun p -> param_type p) params)
+          | None -> (false, [||]))
+      | None -> (true, [||])
     in
-    if arm.arm_ref then
-      Array.append payload [| Ast.Ref { nullable = false; typ = Exn } |]
-    else payload
+    let e =
+      if arm.arm_ref then
+        Array.append payload [| Ast.Ref { nullable = false; typ = Exn } |]
+      else payload
+    in
+    (tag_found, Array.length payload, e)
   in
   let entries = List.map entry arms in
-  (* Each arm but the last runs on into the next one. *)
-  let rec register = function
-    | arm :: (next :: _ as rest) ->
-        register_arm_exit ctx arm.arm_body ~next:next.arm_body.info;
-        register rest
-    | [ _ ] | [] -> ()
+  (* Each arm but the last one either leaves the try when it reaches its end
+     (it [exits]) or ends in [fallthrough;] and runs on into the next one. *)
+  let exits =
+    let rec go = function
+      | [] -> []
+      | [ _ ] -> [ false ]
+      | arm :: rest -> Ast_utils.arm_exits arm.arm_body.desc :: go rest
+    in
+    go arms
   in
-  register arms;
+  let rec register arms exits =
+    match (arms, exits) with
+    | arm :: (next :: _ as rest), ex :: exits' ->
+        if not ex then
+          register_arm_exit ctx arm.arm_body ~next:next.arm_body.info;
+        register rest exits'
+    | _ -> ()
+  in
+  register arms exits;
   let internalized e = array_map_opt (internalize ctx) e in
-  let rec go arms entries =
-    match (arms, entries) with
-    | [], [] -> []
-    | arm :: arms', e :: entries' ->
+  let bind_arm_locals arm ~tag_found ~n_payload params_opt =
+    let arm_ctx =
+      {
+        ctx with
+        locals = ctx.locals;
+        initialized_locals = ctx.initialized_locals;
+      }
+    in
+    let seen = ref StringMap.empty in
+    let bind_one (id : Ast.ident) cell_opt =
+      match StringMap.find_opt id.desc !seen with
+      | Some prev_loc ->
+          Error.duplicated_catch_binding ctx.diagnostics ~location:id.info
+            ~prev_loc id
+      | None ->
+          seen := StringMap.add id.desc id.info !seen;
+          let ity =
+            Option.bind cell_opt (fun cell ->
+                match Cell.get cell with Valtype vt -> Some vt | _ -> None)
+          in
+          arm_ctx.locals <- StringMap.add id.desc (ity, id.info) arm_ctx.locals;
+          arm_ctx.local_decls := id :: !(arm_ctx.local_decls);
+          mark_initialized arm_ctx id.desc
+    in
+    (match arm.arm_params with
+    | Some ps ->
+        (if tag_found && List.length ps.desc <> n_payload then
+           match arm.arm_tag with
+           | Some tag ->
+               Error.catch_binding_count ctx.diagnostics ~location:ps.info ~tag
+                 ~expected:n_payload ~provided:(List.length ps.desc)
+           | None -> ());
+        List.iteri
+          (fun idx id_opt ->
+            Option.iter
+              (fun id ->
+                let cell_opt =
+                  match params_opt with
+                  | Some params when idx < n_payload -> Some params.(idx)
+                  | _ -> None
+                in
+                bind_one id cell_opt)
+              id_opt)
+          ps.desc
+    | None -> ());
+    (match arm.arm_ref_bind with
+    | Some (Some id) ->
+        let cell_opt =
+          match params_opt with
+          | Some params when Array.length params > n_payload ->
+              Some params.(Array.length params - 1)
+          | _ -> None
+        in
+        bind_one id cell_opt
+    | Some None | None -> ());
+    let remaining_params =
+      match params_opt with
+      | None -> None
+      | Some params ->
+          if Option.is_some arm.arm_params then Some [||]
+          else if Option.is_some arm.arm_ref_bind then
+            Some (Array.sub params 0 n_payload)
+          else Some params
+    in
+    (arm_ctx, remaining_params)
+  in
+  let rec go arms entries exits =
+    match (arms, entries, exits) with
+    | [], [], [] -> []
+    | arm :: arms', (tag_found, n_payload, e) :: entries', ex :: exits' ->
         let exit_types =
-          match entries' with e' :: _ -> internalized e' | [] -> Some results
+          match entries' with
+          | (_, _, e') :: _ when not ex -> internalized e'
+          | _ -> Some results
+        in
+        (* The [fallthrough;] ending an arm but the last one is not a statement
+           of its body: it is set aside, and put back once the body is typed. *)
+        let fallthrough, arm =
+          match List.rev arm.arm_body.desc with
+          | ({ desc = Fallthrough; _ } as f) :: rev_body when arms' <> [] ->
+              ( [
+                  {
+                    desc = Fallthrough;
+                    info = ([||], f.info);
+                    hints = f.hints;
+                    expected = f.expected;
+                  };
+                ],
+                {
+                  arm with
+                  arm_body = { arm.arm_body with desc = List.rev rev_body };
+                } )
+          | _ -> ([], arm)
+        in
+        let arm_ctx, remaining_params =
+          bind_arm_locals arm ~tag_found ~n_payload (internalized e)
         in
         let arm' =
-          match (internalized e, exit_types) with
+          match (remaining_params, exit_types) with
           | Some params, Some exits ->
               (* The ARM's own span, not the try's: an arm is a block of its own,
                  and anchoring its reports at the enclosing try makes them collide
@@ -12096,32 +12508,32 @@ and type_trycatch_arms ctx label ~results arms =
                  fuzzer caught). Same fix as [type_try_catches] for a legacy
                  [try]'s handlers. *)
               let body' =
-                block ctx arm.arm_body.Annot.info label params exits results
+                block arm_ctx arm.arm_body.Annot.info label params exits results
                   arm.arm_body.desc
               in
               {
                 arm with
                 arm_types = e;
-                arm_body = { arm.arm_body with desc = body' };
+                arm_body = { arm.arm_body with desc = body' @ fallthrough };
               }
           | _ ->
               (* A type in the chain failed to resolve (already reported);
                  recover by typing the body as a plain result-producing block
                  rather than cascading. *)
               let body' =
-                block ctx arm.arm_body.Annot.info label [||] results results
+                block arm_ctx arm.arm_body.Annot.info label [||] results results
                   arm.arm_body.desc
               in
               {
                 arm with
                 arm_types = e;
-                arm_body = { arm.arm_body with desc = body' };
+                arm_body = { arm.arm_body with desc = body' @ fallthrough };
               }
         in
-        arm' :: go arms' entries'
+        arm' :: go arms' entries' exits'
     | _ -> assert false
   in
-  go arms entries
+  go arms entries exits
 
 and trycatch_inference ctx i label typ ~body ~arms =
   infer_synthesized ctx i typ ~type_body:(fun ~cs:_ ~r ->
@@ -12628,50 +13040,34 @@ and fill_divergent_tails ctx cs typ results desc =
       | None -> desc)
   | _ -> desc
 
-(* Give [cs]'s divergent trailing constructs, ending the bodies of [desc], the
-   result [t] (whose cells are [results]). *)
+(* Give [cs]'s divergent trailing constructs inside [desc] (including those
+   inside lowered [match]/[dispatch] arm blocks) the result [t] (whose cells
+   are [results]), and recursively their own divergent trailing constructs. *)
 and fill_tails cs t results desc =
   if cs.divergent_tails = [] then desc
   else
-    let tail (b : (_ list, location) Ast.annotated) =
-      { b with desc = fill_divergent_tail cs t results b.desc }
-    in
-    match desc with
-    | Block r -> Block { r with block = tail r.block }
-    | Loop r -> Loop { r with block = tail r.block }
-    | If r ->
-        If
-          {
-            r with
-            if_block = tail r.if_block;
-            else_block = Option.map tail r.else_block;
-          }
-    | TryTable r -> TryTable { r with block = tail r.block }
-    | Try r ->
-        Try
-          {
-            r with
-            block = tail r.block;
-            catches = List.map (fun (tag, b) -> (tag, tail b)) r.catches;
-            catch_all = Option.map tail r.catch_all;
-          }
-    | d -> d
-
-(* The body [l] with its last instruction given the result [t] (whose cells are
-   [results]) when it is one of [cs]'s divergent trailing constructs, and so its
-   own divergent trailing constructs, which never complete either. *)
-and fill_divergent_tail cs t results l =
-  match List.rev l with
-  | last :: rest -> (
+    let rec instr (i : (_ array * location) Ast.instr) =
       match
-        List.find_opt (fun (loc, _) -> loc == snd last.info) cs.divergent_tails
+        List.find_opt (fun (loc, _) -> loc == snd i.info) cs.divergent_tails
       with
       | Some (_, inner) ->
-          let last = annotate_omitted_block t last in
-          let desc = fill_tails inner t results last.desc in
-          List.rev ({ last with desc; info = (results, snd last.info) } :: rest)
-      | None -> l)
-  | [] -> l
+          let i = annotate_omitted_block t i in
+          let desc = fill_tails inner t results i.desc in
+          { i with desc; info = (results, snd i.info) }
+      | None ->
+          let desc = Ast_utils.map_desc ~instr ~block:(List.map instr) i.desc in
+          if desc == i.desc then i else { i with desc }
+    in
+    Ast_utils.map_desc ~instr ~block:(List.map instr) desc
+
+(* The body [l] with any of [cs]'s divergent trailing constructs given the
+   result [t] (whose cells are [results]). *)
+and fill_divergent_tail cs t results l =
+  if cs.divergent_tails = [] then l
+  else
+    match fill_tails cs t results (Sequence l) with
+    | Sequence l' -> l'
+    | _ -> assert false
 
 (* Try to infer (and, on [simplify], drop) an [if]'s result type from the values
    reaching its exit, returning the typed node when it applies and [None] to fall
@@ -13080,7 +13476,7 @@ and constant_instruction ctx i =
   | Br_on_cast _ | Br_on_cast_fail _ | Br_on_cast_desc_eq _
   | Br_on_cast_desc_eq_fail _ | Throw _ | ThrowRef _ | ContBind _ | Suspend _
   | Resume _ | ResumeThrow _ | ResumeThrowRef _ | Switch _ | On _ | Return _
-  | Sequence _ | Select _ | If_annotation _ | Labelled _ ->
+  | Sequence _ | Select _ | If_annotation _ | Labelled _ | Fallthrough ->
       required ()
 
 (* A struct-literal field in a constant expression. An explicit value is checked
@@ -14232,7 +14628,9 @@ let record_configuration_forms ctx tbl typed_fields =
           | If { typ; _ }
           | TryTable { typ; _ }
           | Try { typ; _ }
-          | TryCatch { typ; _ } ),
+          | TryCatch { typ; _ }
+          | Match { typ; _ }
+          | Dispatch { typ; _ } ),
           _ )
         when typ.results <> [||] ->
           declared

@@ -29,8 +29,12 @@ none) — this is purely an input tolerance and does not round-trip:
           nop;
       }
       dispatch c [ 'a, 'b, else 'd ] {
-          'a: {}
-          'b: {}
+          'a: {
+              fallthrough;
+          }
+          'b: {
+              fallthrough;
+          }
           'd: {}
       }
       match r {

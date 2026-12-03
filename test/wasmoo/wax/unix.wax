@@ -2280,6 +2280,7 @@ fn channel_of_descr_name(out: i32) -> &eq {
         dispatch kind [ 'ok, 'bad, 'ok, 'bad, 'ok, 'bad, 'ok, else 'bad ] {
             'bad: {
                 caml_unix_error(28 /* EINVAL */ , channel_of_descr_name(out), no_arg);
+                fallthrough;
             }
             'ok: {}
         }

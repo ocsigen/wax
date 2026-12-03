@@ -93,6 +93,7 @@
 %token SUSPEND ON
 %token DISPATCH
 %token MATCH
+%token FALLTHROUGH
 %token MEMORY DATA TABLE ELEM PAGESIZE SHARED
 %token DESCRIPTOR DESCRIBES
 %token IMPORT
@@ -711,6 +712,7 @@ ident_or_keyword:
 | ELEM { "elem" }
 | DISPATCH { "dispatch" }
 | MATCH { "match" }
+| FALLTHROUGH { "fallthrough" }
 | DESCRIPTOR { "descriptor" }
 | DESCRIBES { "describes" }
 | INF { "inf" }
@@ -1026,21 +1028,46 @@ on_clauses:
 legacy_catch:
 | t = ident "=>" l = braced_block { (t, l) }
 
-(* A structured [try]'s catch arm: [tag => { … }], [tag & => { … }] (catch_ref:
-   the [&exn] is delivered above the payload); the catch-all ([_ => { … }],
-   [_ & => { … }]) is grammar-enforced last, matching try_table's
+(* A structured [try]'s catch arm: [tag => { … }], [tag(x, _) => { … }],
+   [tag & => { … }], [tag & e => { … }], [tag(x) & e => { … }] (catch_ref:
+   the [&exn] is delivered above the payload, so binding the payload with [&]
+   also binds or discards the [&exn]); the catch-all ([_ => { … }], [_ & => { … }],
+   [_ & e => { … }]) is grammar-enforced last, matching try_table's
    first-match-wins clause order. *)
+catch_binding:
+| id = ident { Some id }
+| "_" { None }
+
+catch_params:
+| "(" l = separated_list_trailing(",", catch_binding) ")" { annot $sloc l }
+
 catch_arm:
 | t = ident "=>" l = braced_block
-  { {arm_tag = Some t; arm_ref = false; arm_types = [||]; arm_body = l} }
+  { {arm_tag = Some t; arm_params = None; arm_ref = false; arm_ref_bind = None;
+     arm_types = [||]; arm_body = l} }
+| t = ident ps = catch_params "=>" l = braced_block
+  { {arm_tag = Some t; arm_params = Some ps; arm_ref = false;
+     arm_ref_bind = None; arm_types = [||]; arm_body = l} }
 | t = ident "&" "=>" l = braced_block
-  { {arm_tag = Some t; arm_ref = true; arm_types = [||]; arm_body = l} }
+  { {arm_tag = Some t; arm_params = None; arm_ref = true; arm_ref_bind = None;
+     arm_types = [||]; arm_body = l} }
+| t = ident "&" r = catch_binding "=>" l = braced_block
+  { {arm_tag = Some t; arm_params = None; arm_ref = true;
+     arm_ref_bind = Some r; arm_types = [||]; arm_body = l} }
+| t = ident ps = catch_params "&" r = catch_binding "=>" l = braced_block
+  { {arm_tag = Some t; arm_params = Some ps; arm_ref = true;
+     arm_ref_bind = Some r; arm_types = [||]; arm_body = l} }
 
 catch_all_arm:
 | "_" "=>" l = braced_block
-  { {arm_tag = None; arm_ref = false; arm_types = [||]; arm_body = l} }
+  { {arm_tag = None; arm_params = None; arm_ref = false; arm_ref_bind = None;
+     arm_types = [||]; arm_body = l} }
 | "_" "&" "=>" l = braced_block
-  { {arm_tag = None; arm_ref = true; arm_types = [||]; arm_body = l} }
+  { {arm_tag = None; arm_params = None; arm_ref = true; arm_ref_bind = None;
+     arm_types = [||]; arm_body = l} }
+| "_" "&" r = catch_binding "=>" l = braced_block
+  { {arm_tag = None; arm_params = None; arm_ref = true;
+     arm_ref_bind = Some r; arm_types = [||]; arm_body = l} }
 
 legacy_catch_all:
 | "_" "=>" l = braced_block { l }
@@ -1092,14 +1119,18 @@ semi_list(X):
 
 blockinstr:
 
-| DISPATCH index = expression
+| label = block_label DISPATCH index = expression
   "[" le = case_labels "]"
+  bt = option("=>" bt = block_type { bt })
   "{" arms = semi_list(dispatch_arm) "}"
   { let cases, default = le in
-    with_loc $sloc (Dispatch {index; cases; default; arms}) }
-| MATCH scrutinee = expression
+    with_loc $sloc
+      (Dispatch {label; typ = blocktype bt; index; cases; default; arms}) }
+| label = block_label MATCH scrutinee = expression
+  bt = option("=>" bt = block_type { bt })
   "{" arms = semi_list(match_arm) default = match_default "}"
-  { with_loc $sloc (Match {scrutinee; arms; default}) }
+  { with_loc $sloc
+      (Match {label; typ = blocktype bt; scrutinee; arms; default}) }
 | label = block_label DO bt = option(block_type) l = braced_block
   { with_loc $sloc (Block{label; typ = blocktype bt; block = l}) }
 | label = block_label WHILE cond = condition_expression
@@ -1364,6 +1395,7 @@ statement:
 | BR_TABLE "[" le = case_labels "]" i = expression
   { let lst, l = le in with_loc $sloc (Br_table (lst @ [l], i)) }
 | RETURN i = ioption(expression) { with_loc $sloc (Return i) }
+| FALLTHROUGH { with_loc $sloc Fallthrough }
 | THROW t = tag_name "(" l = expression_list ")"
   { with_loc $sloc (Throw (t, l)) }
 | THROW_REF i = expression

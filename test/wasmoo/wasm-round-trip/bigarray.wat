@@ -100,7 +100,7 @@
       (param $kind i32) (param $len i32) (result (ref extern))
       (local $array (ref array))
       (local.set $array
-        (block $cont (result (ref array))
+        (block $join (result (ref array))
           (block $f32
             (block $f64
               (block $i8
@@ -112,18 +112,20 @@
                     ;; i64
                     (local.set $len
                       (i32.shr_u (local.get $len) (i32.const 1)))
-                    (br $cont
+                    (br $join
                       (array.new $i64_array (i64.const 0) (local.get $len))))
-                  ;; i32
-                  (br $cont
+                  (br $join
+                    ;; i32
                     (array.new $i32_array (i32.const 0) (local.get $len))))
-                ;; i16
-                (br $cont
+                (br $join
+                  ;; i16
                   (array.new $i16_array (i32.const 0) (local.get $len))))
-              ;; i8
-              (br $cont (array.new $i8_array (i32.const 0) (local.get $len))))
-            ;; f64
-            (br $cont (array.new $f64_array (f64.const 0) (local.get $len))))
+              (br $join
+                ;; i8
+                (array.new $i8_array (i32.const 0) (local.get $len))))
+            (br $join
+              ;; f64
+              (array.new $f64_array (f64.const 0) (local.get $len))))
           ;; f32
           (array.new $f32_array (f32.const 0) (local.get $len))))
       (extern.convert_any

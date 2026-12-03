@@ -932,11 +932,11 @@ out-of-range index), and each arm gives that case's body:
 
 ```wax,check
 fn classify(x: i32) -> i32 {
-    dispatch x ['zero, 'one, 'two, else 'big] {
-        'zero: { return 10; }
-        'one:  { return 20; }
-        'two:  { return 30; }
-        'big:  { return 99; }
+    dispatch x ['zero, 'one, 'two, else 'big] => i32 {
+        'zero: { 10; }
+        'one:  { 20; }
+        'two:  { 30; }
+        'big:  { 99; }
     }
 }
 ```
@@ -948,27 +948,46 @@ a case), and every listed label (and `else`) must name an arm. The index must be
 an `i32`, and the labels are 0-ary branch targets. Case (arm) labels must be
 distinct.
 
-`dispatch` lowers to one nested block per case, with the `br_table` in the
-innermost block and each case body just after its block. As in a C `switch`,
-cases **fall through**: reaching a case runs its body and then falls into the
-*next* arm listed, unless it branches away first. The arms may be listed in
-any order: that order is the fall-through order, while the bracket alone
-decides which arm each index reaches. The example above gives each case its
-own result via `return`; to break out instead, branch to an enclosing label:
+An arm that reaches its end **leaves the `dispatch`**, like a branch of an `if`,
+and the values it leaves are the `dispatch`'s result. As for `if`, the result
+type is written `=> <type>`, here after the bracket, and may be omitted and
+inferred: from the arms or from the surrounding context, as in
+`let r = dispatch x [ … ] { … };`. An arm that never reaches its end, because
+it ends in `return`, a branch elsewhere, `throw` or the like, simply leaves
+that way. A label in front names the end of the `dispatch`, so that
+`br 'l v` leaves it from anywhere inside an arm with the value `v`, as for a
+labelled `if`.
 
-```wax
-let r: i32;
-'done: do {
-    dispatch x ['zero, 'one, else 'two] {
-        'zero: { r = 10; br 'done; }
-        'one:  { r = 20; br 'done; }
-        'two:  { r = 30; }
+To run on into the next arm listed instead, as the cases of a C `switch` do,
+end an arm with `fallthrough;`. Here each arm adds one more byte to `w`:
+
+```wax,check
+type bytes = [mut i8];
+
+fn tail(s: &bytes, i: i32, len: i32) -> i32 {
+    let w = 0;
+    dispatch (len & 3) ['zero, 'one, 'two, else 'three] {
+        'three: { w = s[i + 2] as i32_u << 16; fallthrough; }
+        'two:   { w |= s[i + 1] as i32_u << 8; fallthrough; }
+        'one:   { w |= s[i] as i32_u; fallthrough; }
+        'zero:  {}
     }
+    w;
 }
 ```
 
-This is the shape compilers emit for a dense switch, so decompiling WAT/Wasm to
-Wax recovers `dispatch` from it (and a Wax `dispatch` round-trips through the
+`fallthrough;` is only allowed as the last statement of an arm, and not in the
+last arm. The arms may be listed in any order: that is the order
+`fallthrough;` follows, while the bracket alone decides which arm each index
+reaches.
+
+`dispatch` lowers to one nested block per case, with the `br_table` in the
+innermost block and each case body just after its block, all inside an exit
+block. An arm that reaches its end without `fallthrough;` ends in a branch to
+that exit block. The exit block is left out when nothing needs it: when no arm
+leaves that way and the `dispatch` has neither a label nor a result type. This
+is the shape compilers emit for a dense switch, so decompiling WAT/Wasm to Wax
+recovers `dispatch` from it (and a Wax `dispatch` round-trips through the
 binary).
 
 ### Match
@@ -980,11 +999,11 @@ binding the narrowed value, and runs its body when the test succeeds:
 
 ```wax
 fn classify(v: &?eq) -> i32 {
-    match v {
-        p: &point => { return p.x + p.y; }   // v is a &point, bound to p
-        a: &bytes => { return a.length(); }  // else if v is a &bytes
-        null      => { return -1; }           // else if v is null
-        _         => { return 0; }            // otherwise (the default)
+    match v => i32 {
+        p: &point => { p.x + p.y; }    // v is a &point, bound to p
+        a: &bytes => { a.length(); }   // else if v is a &bytes
+        null      => { -1; }           // else if v is null
+        _         => { 0; }            // otherwise (the default)
     }
 }
 ```
@@ -994,30 +1013,31 @@ test without binding. A `null` arm matches a null reference, and the required
 `_` arm (as with a `dispatch`'s `else`) is the default. The scrutinee must be a
 reference type; it is evaluated once.
 
-`match` lowers to a nested ladder of blocks, one per arm plus an outer *escape*
-block. The scrutinee is threaded through a `br_on_cast` (or `br_on_null` for a
-`null` arm) chain in the innermost block; each test, on success, branches *out*
-to its arm's block carrying the narrowed value, and the arm body follows that
-block. As with `dispatch`, an arm that completes runs on into the code of the
-arm after it, so each arm here ends with `return`; to continue after the
-`match` instead, branch to an enclosing label. The compiler reports an arm
-that certainly finishes: with an error when the next arm binds a value, which
-the arm does not provide, and otherwise with the
-[`arm-fallthrough`](cli.md#warnings) warning. When no test
-matches, the chain falls through to a `br` past all the arm bodies, and the
-default follows the escape block as trailing code, so reaching it falls through
-to whatever comes after, including the rest of the enclosing block:
+As for `dispatch`, an arm that reaches its end leaves the `match`, and the
+values it leaves are the `match`'s result, of the type written `=> <type>`
+after the scrutinee, or inferred as for an `if`:
 
 ```wax
-let r: i32;
-'done: do {
-    match v {
-        p: &point => { r = p.x; br 'done; }
-        a: &bytes => { r = a.length(); br 'done; }
-        _ => { r = 0; }   // also reached by a non-point, non-bytes v
-    }
-}
+let r = match v {
+    p: &point => { p.x; }
+    a: &bytes => { a.length(); }
+    _ => { 0; }
+};
 ```
+
+A label in front of `match` names its end, for `br 'l v`. An arm that ends in
+`fallthrough;` runs on into the next arm instead, which then takes the value
+the arm leaves as its own binding (`p` in `p: &point => { … }`), or nothing
+before the default. The compiler reports an arm whose values do not fit.
+
+`match` lowers to a nested ladder of blocks, one per arm plus an *escape*
+block, inside an exit block. The scrutinee is threaded through a `br_on_cast`
+(or `br_on_null` for a `null` arm) chain in the innermost block; each test, on
+success, branches *out* to its arm's block carrying the narrowed value, and the
+arm body follows that block, ending in a branch to the exit block when it
+reaches its end. When no test matches, the chain branches past all the arm
+bodies to the default, which follows the escape block. As for `dispatch`, the
+exit block is left out when nothing needs it.
 
 This is the shape hand-written GC code uses, so decompiling WAT/Wasm to Wax
 recovers `match` from such a ladder, even a single type test that branches out
@@ -1855,43 +1875,46 @@ the payload, and a bare `_ => { … }` (or `_ & => { … }`) matches any
 exception, grammar-enforced last. Leave the catch-all out to let unmatched
 exceptions propagate.
 
-Like `dispatch` and `match`, the arms are honest trailing code in clause
-order:
+An arm may also bind or discard its delivered values in the arm header instead
+of leaving them on the stack: `tag(a, b) => { … }` binds the tag's payload
+values to arm-scoped locals (use `_` for a slot to drop, as in
+`tag(a, _) => { … }` or `overflow(_) => { … }`), and `& exn` or `& _` binds or
+drops the `&exn` reference (`timeout & _ => { … }`, `overflow(code) & exn => { … }`,
+`_ & exn => { … }`). Because WebAssembly delivers `&exn` on top of the payload,
+binding a tag's payload on a `&` arm requires binding or discarding `&` too
+(`tag(x) & exn` or `tag(x) & _`), whereas `tag & exn` binds `&exn` alone and
+leaves any payload on the stack.
 
-- the body's normal completion **escapes past all arms**, supplying the try's
-  value (one implicit branch);
-- an arm's completion **falls into the next arm** — its completion stack must
-  match that arm's entry (payload, plus `&exn` for a `&` arm) — and the last
-  arm's completion supplies the try's value;
-- diverging arms (`throw`, `return`, `become`, a `br` out) are exempt, as
-  usual.
-
-An early arm that produces the result escapes explicitly through a label on
-the try: the label is the join, so branching to it exits the try carrying the
-value, block-like. This works in expression position too, as in
-`let r = 't: try i32 { … } catch { … };`.
+The body's normal completion supplies the try's value. As for `dispatch` and
+`match`, an arm that reaches its end **leaves the try**, and the values it
+leaves are the try's value; an arm that ends in `fallthrough;` runs on into the
+next arm instead, and what it leaves must then be that arm's entry (its
+payload, plus `&exn` for a `&` arm). Arms that diverge (`throw`, `return`,
+`become`, a `br` out) leave as they always do. A label on the try names its
+end, so branching to it leaves the try with a value from anywhere inside, as
+in `let r = 't: try i32 { … } catch { … };`.
 
 ```wax
 fn lookup(k: i32) -> i32 {
-    't: try i32 {
+    try i32 {
         find(k);                     // may throw `overflow` or `timeout`
     } catch {
-        overflow => { br 't _; }     // `_` is the thrown i32 payload
-        timeout & => { _ = _; br 't (0 - 1); }  // drop the &exn, escape
-        _ => { 0; }                  // catch-all supplies the value
+        overflow(code) => { code; }  // bind the thrown i32 payload
+        timeout & _ => { 0 - 1; }    // drop the &exn
+        _ => { 0; }                  // catch-all
     }
 }
 ```
 
-The fall-through makes the *normalize, then handle* idiom direct — the first
-arm's completion **is** the next arm's payload, with no re-throw:
+`fallthrough;` makes the *normalize, then handle* idiom direct: the first arm
+leaves exactly the next arm's payload, with no re-throw:
 
 ```wax
 let res: &eq = try &eq {
     apply(f);
 } catch {
-    javascript_exception => { wrap_exception(_); }  // normalize; falls through
-    ocaml_exception => { _; }                       // handle either
+    javascript_exception => { wrap_exception(_); fallthrough; }  // normalize
+    ocaml_exception => { _; }                                    // handle either
 };
 ```
 
@@ -1914,9 +1937,9 @@ target blocks written inline.
 ### Legacy exceptions (try_legacy)
 
 `try_legacy` compiles to the deprecated `try`/`catch` instructions, kept for
-targets that still use the legacy exception proposal. Its arms have the old
-semantics — each arm independently produces the try's result (no fall-through,
-no `&` forms):
+targets that still use the legacy exception proposal. Each of its arms produces
+the try's result, as in a structured `try`, but none can end in `fallthrough;`
+and there are no `&` forms:
 
 ```wax
 try_legacy i32 { find(k); } catch { overflow => { _; } _ => { 0; } }

@@ -49,7 +49,7 @@ let rec refs_instr name (i : location instr) : bool =
       String.equal l.desc name || refs_instr name e
   | Br_on_cast_desc_eq (l, _, e, d) | Br_on_cast_desc_eq_fail (l, _, e, d) ->
       String.equal l.desc name || refs_instr name e || refs_instr name d
-  | Dispatch { index; cases; default; arms } ->
+  | Dispatch { index; cases; default; arms; _ } ->
       String.equal default.desc name
       || List.exists (fun l -> String.equal l.Annot.desc name) cases
       || refs_instr name index
@@ -57,7 +57,7 @@ let rec refs_instr name (i : location instr) : bool =
            (fun (_, (b : (_ instr list, _) Ast.annotated)) ->
              refs_instrs name b.desc)
            arms
-  | Match { scrutinee; arms; default } ->
+  | Match { scrutinee; arms; default; _ } ->
       refs_instr name scrutinee
       || List.exists
            (fun (_, (b : (_ instr list, _) Ast.annotated)) ->
@@ -130,7 +130,7 @@ let rec refs_instr name (i : location instr) : bool =
       refs_instrs name l
   | Let (_, e) | Return e -> refs_opt name e
   | Unreachable | Nop | Hole | Null | Get _ | Path _ | Char _ | String _ | Int _
-  | Float _ | StructDefault _ ->
+  | Float _ | StructDefault _ | Fallthrough ->
       false
 
 and refs_instrs name l =

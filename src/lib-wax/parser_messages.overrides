@@ -99,6 +99,12 @@ Expecting an operator, a postfix operator ('.', '[', '(', '!', 'as', 'is', 'on',
 parse: FN IDENT LBRACE WHILE CHAR COLON LPAREN DO LBRACE RBRACE ELSE
 Expecting an operator, a postfix operator ('.', '[', '(', '!', 'as', 'is', 'on', or '?'), or the end of the expression.
 
+parse: FN IDENT LBRACE QUOTE AS COLON DISPATCH CHAR ELSE
+Expecting an operator, a postfix operator ('.', '[', '(', '!', 'as', 'is', 'on', or '?'), or the end of the expression.
+
+parse: FN IDENT LBRACE QUOTE AS COLON MATCH CHAR ELSE
+Expecting an operator, a postfix operator ('.', '[', '(', '!', 'as', 'is', 'on', or '?'), or the end of the expression.
+
 parse: TABLE IDENT COLON AMPERSAND CONT EQUAL CHAR ELSE
 Expecting an operator, a postfix operator ('.', '[', '(', '!', 'as', 'is', 'on', or '?'), or the end of the expression.
 

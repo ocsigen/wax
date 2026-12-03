@@ -97,15 +97,12 @@ and trailing-diverging shapes alike — and re-compilation is a fixed point.
       e;
   }
   fn f(k: i32) -> i32 {
-      't: try {
+      try {
           find(k);
       } catch {
-          overflow => {
-              br 't _;
-          }
-          timeout & => {
-              _ = _;
-              br 't 0 - 1;
+          overflow => {}
+          timeout & _ => {
+              0 - 1;
           }
           _ => {
               0;
@@ -119,6 +116,7 @@ and trailing-diverging shapes alike — and re-compilation is a fixed point.
           } catch {
               jsexc => {
                   wrap(_);
+                  fallthrough;
               }
               ocamlexc => {}
           };
@@ -135,8 +133,7 @@ and trailing-diverging shapes alike — and re-compilation is a fixed point.
       (try {
            find(k);
        } catch {
-           overflow => {
-               _ = _;
+           overflow(_) => {
                return 0 - 1;
            }
        } + 1);
@@ -172,20 +169,19 @@ does not fit a parameterless catch-all.
 
   $ wax check errors.wax
   Error:
-    This arm can finish with this value, and then runs on into the next arm,
-    which takes nothing.
+    This arm runs on into the next arm with this value, but that arm takes
+    nothing.
     ──➤  errors.wax:10:23
    8 │         k;
    9 │     } catch {
-  10 │         overflow => { _; }
+  10 │         overflow => { _; fallthrough; }
      ·                       ^
   11 │         _ => { 0; }
      ·              ^^^^^^ This next arm runs after it.
   12 │     };
   13 │ }
   Hint:
-    End the arm with 'return' or a branch if it should not run on into the next
-    arm.
+    Without 'fallthrough;', the arm would leave the construct when it finishes.
   [128]
 
 The deprecated legacy try/catch instructions keep their braced arms under the
