@@ -92,6 +92,7 @@ and try_fold (i : location instr) (trailing : location instr list) :
                         {
                           index = rewrite_instr index;
                           cases;
+                          keys = None;
                           default;
                           arms =
                             List.map

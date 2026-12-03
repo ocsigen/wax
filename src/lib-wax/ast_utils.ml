@@ -109,11 +109,12 @@ let map_instr f instr =
       | Br_if (label, v) -> Br_if (label, go v)
       | On (i, h) -> On (go i, h)
       | Br_table (labels, v) -> Br_table (labels, go v)
-      | Dispatch { index; cases; default; arms } ->
+      | Dispatch { index; cases; keys; default; arms } ->
           Dispatch
             {
               index = go index;
               cases;
+              keys;
               default;
               arms =
                 List.map
@@ -263,7 +264,7 @@ let map_desc ~instr ~block (desc : 'i instr_desc) : 'i instr_desc =
       in
       if b' == b && arms' == arms then desc
       else TryCatch { label; typ; block = b'; arms = arms' }
-  | Dispatch { index; cases; default; arms } ->
+  | Dispatch { index; cases; keys; default; arms } ->
       let i = instr index in
       let arms' =
         smart_map
@@ -273,7 +274,7 @@ let map_desc ~instr ~block (desc : 'i instr_desc) : 'i instr_desc =
           arms
       in
       if i == index && arms' == arms then desc
-      else Dispatch { index = i; cases; default; arms = arms' }
+      else Dispatch { index = i; cases; keys; default; arms = arms' }
   | Match { scrutinee; arms; default } ->
       let s = instr scrutinee in
       let arms' =

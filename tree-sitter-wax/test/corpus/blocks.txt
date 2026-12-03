@@ -138,6 +138,36 @@ fn f() { dispatch x ['a, else 'b] { 'a: { nop; } } }
           body: (nop))))))
 
 ==================
+keyed dispatch
+==================
+
+fn f() { dispatch x [0 => 'a, K => 'b, else 'b] { 'a: { nop; } } }
+
+---
+
+(source_file
+  (function_definition
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (dispatch_expression
+        index: (identifier)
+        (dispatch_key
+          key: (integer_literal)
+          label: (label
+            name: (identifier)))
+        (dispatch_key
+          key: (identifier)
+          label: (label
+            name: (identifier)))
+        default: (label
+          name: (identifier))
+        (dispatch_arm
+          label: (label
+            name: (identifier))
+          body: (nop))))))
+
+==================
 if with block type and else
 ==================
 

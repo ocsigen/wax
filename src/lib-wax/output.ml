@@ -825,14 +825,32 @@ and cond_list l = String.concat ", " (List.map cond_to_string l)
 
 (* The comma-separated case labels of a [br_table]/[dispatch] bracket, ending
    in [else <default>]; printed inside a fill box so they pack and wrap. *)
-let label_seq pp cases default =
-  List.iter
-    (fun (l : Ast.ident) ->
-      identifier pp "'";
-      identifier pp l.desc;
-      punctuation pp ",";
-      space pp ())
-    cases;
+let label_seq pp ?keys cases default =
+  (match keys with
+  | None ->
+      List.iter
+        (fun (l : Ast.ident) ->
+          identifier pp "'";
+          identifier pp l.desc;
+          punctuation pp ",";
+          space pp ())
+        cases
+  | Some keys ->
+      (* A keyed entry, [k => 'l,], is kept on one line. *)
+      List.iter
+        (fun ((k : Ast.dispatch_key), (l : Ast.ident)) ->
+          hbox pp (fun () ->
+              (match k with
+              | Key_int n -> constant pp n.desc
+              | Key_global x -> identifier pp x.desc);
+              space pp ();
+              punctuation pp "=>";
+              space pp ();
+              identifier pp "'";
+              identifier pp l.desc;
+              punctuation pp ",");
+          space pp ())
+        keys);
   box pp (fun () ->
       keyword pp "else";
       space pp ();
@@ -848,14 +866,14 @@ let label_seq pp cases default =
          … else <default>
      ]<after>
    [after] (e.g. the [dispatch] body's [{]) is glued to the []]. *)
-let bracketed_labels pp ~before ?(after = fun () -> ()) cases default =
+let bracketed_labels pp ~before ?(after = fun () -> ()) ?keys cases default =
   hvbox pp ~indent:0 (fun () ->
       hbox pp (fun () ->
           before ();
           punctuation pp "[");
       indent pp indent_level (fun () ->
           space pp ();
-          box pp (fun () -> label_seq pp cases default));
+          box pp (fun () -> label_seq pp ?keys cases default));
       space pp ();
       hbox pp (fun () ->
           punctuation pp "]";
@@ -1405,7 +1423,7 @@ let rec instr prec pp (i : _ instr) =
             cases default;
           space pp ();
           instr Branch pp i)
-  | Dispatch { index; cases; default; arms } ->
+  | Dispatch { index; cases; keys; default; arms } ->
       hvbox pp (fun () ->
           (* Head: [dispatch <index> [ <labels> else <default> ] {], laid out on
              one line or, when too wide, as
@@ -1425,7 +1443,7 @@ let rec instr prec pp (i : _ instr) =
             ~after:(fun () ->
               space pp ();
               punctuation pp "{")
-            cases default;
+            ?keys cases default;
           if arms <> [] then (
             indent pp indent_level (fun () ->
                 List.iter

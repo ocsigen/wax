@@ -729,6 +729,23 @@ case_labels:
 | x = label "," rest = case_labels
   { let ls, d = rest in (x :: ls, d) }
 
+(* A [dispatch] bracket: positional, as for a [br_table], or keyed,
+   [[0 => 'a, TAG => 'b, else 'd]], each entry naming the index it maps. The
+   two forms do not mix. *)
+dispatch_cases:
+| le = case_labels { let cases, d = le in (cases, None, d) }
+| k = dispatch_key "=>" l = label "," rest = keyed_case_labels
+  { let ks, d = rest in ([], Some ((k, l) :: ks), d) }
+
+keyed_case_labels:
+| ELSE d = label { ([], d) }
+| k = dispatch_key "=>" l = label "," rest = keyed_case_labels
+  { let ks, d = rest in ((k, l) :: ks, d) }
+
+dispatch_key:
+| n = INT { Key_int (annot $sloc n) }
+| x = ident { Key_global x }
+
 heap_type:
 | CONT { (Cont : heaptype) }
 | t = ident { try Hashtbl.find absheaptype_tbl t.Annot.desc with Not_found -> Type t }
@@ -1093,10 +1110,10 @@ semi_list(X):
 blockinstr:
 
 | DISPATCH index = expression
-  "[" le = case_labels "]"
+  "[" le = dispatch_cases "]"
   "{" arms = semi_list(dispatch_arm) "}"
-  { let cases, default = le in
-    with_loc $sloc (Dispatch {index; cases; default; arms}) }
+  { let cases, keys, default = le in
+    with_loc $sloc (Dispatch {index; cases; keys; default; arms}) }
 | MATCH scrutinee = expression
   "{" arms = semi_list(match_arm) default = match_default "}"
   { with_loc $sloc (Match {scrutinee; arms; default}) }

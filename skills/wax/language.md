@@ -948,6 +948,38 @@ a case), and every listed label (and `else`) must name an arm. The index must be
 an `i32`, and the labels are 0-ary branch targets. Case (arm) labels must be
 distinct.
 
+A bracket can also be *keyed*: each entry names the index it maps, so the code
+no longer depends on the order of the entries. A key is an integer literal or a
+constant: a `const` `i32` global defined in the module, whose initializer is a
+literal, another such constant, or a `+`, `-` or `*` of them:
+
+```wax,check
+const TAG_STRING = 0;
+const TAG_BOOL = 1;
+const TAG_NUMBER = TAG_BOOL + 1;
+
+fn size(kind: i32) -> i32 {
+    dispatch kind [TAG_STRING => 'string, TAG_BOOL => 'bool, TAG_NUMBER => 'number, else 'bad] {
+        'string: { return 8; }
+        'bool:   { return 1; }
+        'number: { return 4; }
+        'bad:    { return 0; }
+    }
+}
+```
+
+The keys give the same `br_table`: its entries run from index `0` to the
+largest key, and an index that no key names goes to the `else` label. The keys
+may come in any order and several may map to the same label, but keyed and
+positional entries do not mix. A key must be between `0` and `65535`, and no two
+keys may have the same value, which catches two constants that were meant to
+differ. An imported global cannot be a key, as its value is only known when the
+module is instantiated. A constant defined in the branches of a
+[conditional](#conditional-compilation) can be a key when the table it gives is
+the same in every configuration, or when the conditionals are resolved with
+`-D`. Decompiling gives the positional form, since the keys are not in the
+binary.
+
 `dispatch` lowers to one nested block per case, with the `br_table` in the
 innermost block and each case body just after its block. As in a C `switch`,
 cases **fall through**: reaching a case runs its body and then falls into the
