@@ -48,7 +48,7 @@ let target_labels (desc : location instr_desc) : label list =
   | Br_on_cast_desc_eq (l, _, _, _)
   | Br_on_cast_desc_eq_fail (l, _, _, _) ->
       [ l ]
-  | Br_table (ls, _) -> ls
+  | Br_table (ls, _, _) -> ls
   | Dispatch { cases; default; _ } -> cases @ [ default ]
   | TryTable { catches; _ } ->
       List.map
@@ -96,7 +96,7 @@ let rec extract_first_block (i : location instr) =
   | Let (pats, Some e) -> sub e (fun e' -> Let (pats, Some e'))
   | Br (lb, Some e) -> sub e (fun e' -> Br (lb, Some e'))
   | Br_if (lb, e) -> sub e (fun e' -> Br_if (lb, e'))
-  | Br_table (ls, e) -> sub e (fun e' -> Br_table (ls, e'))
+  | Br_table (ls, ks, e) -> sub e (fun e' -> Br_table (ls, ks, e'))
   | Return (Some e) -> sub e (fun e' -> Return (Some e'))
   (* Not a compound assignment [x op= e]: it reads [x] before [e]. *)
   | Set (x, None, e) -> sub e (fun e' -> Set (x, None, e'))

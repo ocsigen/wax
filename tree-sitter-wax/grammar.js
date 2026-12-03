@@ -644,7 +644,11 @@ module.exports = grammar({
     br_table_statement: $ => seq(
       'br_table',
       '[',
-      repeat(seq($.label, ',')),
+      // Positional or keyed, as for a dispatch.
+      optional(choice(
+        repeat1(seq($.label, ',')),
+        repeat1(seq($.dispatch_key, ',')),
+      )),
       'else',
       field('default', $.label),
       ']',

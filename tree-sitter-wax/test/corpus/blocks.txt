@@ -114,6 +114,32 @@ fn f() { br_table ['a, 'b, else 'c] x; }
         value: (identifier)))))
 
 ==================
+keyed br_table
+==================
+
+fn f() { br_table [0 => 'a, K => 'b, else 'c] x; }
+
+---
+
+(source_file
+  (function_definition
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (br_table_statement
+        (dispatch_key
+          key: (integer_literal)
+          label: (label
+            name: (identifier)))
+        (dispatch_key
+          key: (identifier)
+          label: (label
+            name: (identifier)))
+        default: (label
+          name: (identifier))
+        value: (identifier)))))
+
+==================
 dispatch
 ==================
 

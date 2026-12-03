@@ -813,7 +813,9 @@ br_table ['a, 'b, else 'default] i;   // branch to the i-th label, else 'default
 ```
 
 The labels in a `br_table` are separated by commas, and the mandatory final
-`else` gives the fallback for an out-of-range index. A branch also carries any values its target
+`else` gives the fallback for an out-of-range index. The bracket can also be
+keyed, `br_table [0 => 'a, K => 'b, else 'default] i;`, as for a
+[`dispatch`](#dispatch). A branch also carries any values its target
 expects: a `do i32` target receives an `i32`, and so on. The value follows the
 label, `br 'l v;`, and several values go in parentheses, `br 'l (a, b);`. For
 `br_if`, the values and the condition go in one parenthesized list, the
@@ -975,8 +977,13 @@ differ. An imported global cannot be a key, as its value is only known when the
 module is instantiated. A constant defined in the branches of a
 [conditional](#conditional-compilation) can be a key when the table it gives is
 the same in every configuration, or when the conditionals are resolved with
-`-D`. Decompiling gives the positional form, since the keys are not in the
-binary.
+`-D`. A `br_table` bracket can be keyed in the same way.
+
+The keys are not in the binary, so decompiling cannot give them back. It still
+writes a table keyed by integer literals when most of its entries go to the
+default, as `[0 => 'a, 7 => 'b, else 'd]` reads better than six `'d` in a row.
+It keeps the positional form when the last entry goes to the default, since the
+keyed form would leave that entry out and so shorten the table.
 
 `dispatch` lowers to one nested block per case, with the `br_table` in the
 innermost block and each case body just after its block. As in a C `switch`,

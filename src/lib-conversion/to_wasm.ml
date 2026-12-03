@@ -494,7 +494,7 @@ let labels_in_list l =
     | Let (_, e) | Return e | Br (_, e) -> opt e
     | Br_if (_, e)
     | On (e, _)
-    | Br_table (_, e)
+    | Br_table (_, _, e)
     | Br_on_null (_, e)
     | Br_on_non_null (_, e)
     | Br_on_cast (_, _, e)
@@ -1992,7 +1992,9 @@ and instruction_desc ret ctx (i : _ Wax_lang.Ast.instr) :
       folded loc (Br (label ret l)) (instruction ret ctx expr)
   | Br_if (l, expr) ->
       folded loc (Br_if (label ret l)) (instruction ret ctx expr)
-  | Br_table (labels, expr) -> (
+  | Br_table (labels, keys, expr) -> (
+      (* A keyed bracket lowers through the table the typer resolved. *)
+      assert (Option.is_none keys || List.compare_length_with labels 1 > 0);
       let code = instruction ret ctx expr in
       match List.rev labels with
       | default_label_name :: other_labels_rev ->

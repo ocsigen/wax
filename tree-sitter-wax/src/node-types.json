@@ -926,6 +926,10 @@
       "required": false,
       "types": [
         {
+          "type": "dispatch_key",
+          "named": true
+        },
+        {
           "type": "label",
           "named": true
         }
