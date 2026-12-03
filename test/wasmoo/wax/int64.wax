@@ -213,10 +213,8 @@ type chars = [i8];
 fn caml_int64_format(vs: &eq, vd: &eq) -> &eq {
     let s = vs as &bytes;
     let d = (vd as &int64).i64;
-    if s.length() == 2 {
-        if s[1] as i32_u == 'd' {
-            become format_int64_default(d);
-        }
+    if s.length() == 2 && s[1] as i32_u == 'd' {
+        become format_int64_default(d);
     }
     let (sign_style, alternate, signed, format_3, uppercase) = parse_int_format(s);
     let base = format_3 as i64_u;
@@ -235,14 +233,12 @@ fn caml_int64_format(vs: &eq, vd: &eq) -> &eq {
     if negative | sign_style {
         i += 1;
     }
-    if alternate {
-        if d != 0 {
-            if base == 16 {
-                i += 2;
-            }
-            if base == 8 {
-                i += 1;
-            }
+    if alternate && d != 0 {
+        if base == 16 {
+            i += 2;
+        }
+        if base == 8 {
+            i += 1;
         }
     }
     let chars = uppercase ? uppercase_hex_table : lowercase_hex_table;
@@ -268,12 +264,10 @@ fn caml_int64_format(vs: &eq, vd: &eq) -> &eq {
     // in C). Guarding on base here also stops the "0" from overwriting the
     // sign, since the digit-count phase above only reserves prefix room for
     // base 8/16.
-    if alternate & (base != 10) {
-        if i {
-            s[0] = '0';
-            if base == 16 {
-                s[1] = uppercase ? 'X' : 'x';
-            }
+    if alternate & (base != 10) && i {
+        s[0] = '0';
+        if base == 16 {
+            s[1] = uppercase ? 'X' : 'x';
         }
     }
     s;

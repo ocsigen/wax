@@ -834,6 +834,37 @@ and instruction_desc ret ctx (i : _ Wax_lang.Ast.instr) :
         }
       in
       folded loc (Loop { label; typ = blocktype typ; block }) []
+  (* [if a && b { e }], with no [else], is [if a { if b { e } }]: the second
+     test runs only when the first passes, with no [0]/[1] value built in
+     between. The label names the inner [if], which ends where the outer one
+     does. A branch hint has no single [if] to go on, so a hinted [if] keeps
+     the value form. [From_wasm] makes the converse choice. *)
+  | If
+      {
+        label;
+        typ = { params = [||]; results = [||] } as typ;
+        cond = { desc = If { logical = Some Logical_and; _ }; _ } as cond;
+        if_block;
+        else_block = None;
+        logical = _;
+      }
+    when Wax_wasm.Hints.is_empty i.hints
+         && Option.is_some
+              (Wax_lang.Ast_utils.logical_shape Wax_lang.Ast.Logical_and cond)
+    ->
+      let a, b =
+        Option.get
+          (Wax_lang.Ast_utils.logical_shape Wax_lang.Ast.Logical_and cond)
+      in
+      let if_ label cond if_block : _ Wax_lang.Ast.instr =
+        {
+          i with
+          desc =
+            If { label; typ; cond; if_block; else_block = None; logical = None };
+        }
+      in
+      instruction_desc ret ctx
+        (if_ None a { if_block with desc = [ if_ label b if_block ] })
   | If { label; typ; cond; if_block; else_block; logical = _ } ->
       let cond_code = instruction ret ctx cond in
       let then_ctx = { ctx with locals = ctx.locals } in

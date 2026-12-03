@@ -795,9 +795,9 @@
           (ref.eq (array.get $block (local.get $dest) (i32.const 0))
             (ref.i31 (global.get $object_tag))))
         (then
-          ;; Predefined exception slots have a negative ID
-          ;; and should not be refreshed
           (if
+            ;; Predefined exception slots have a negative ID
+            ;; and should not be refreshed
             (i32.le_s (i32.const 0)
               (i31.get_s
                 (ref.cast (ref i31)

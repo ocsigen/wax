@@ -46,28 +46,26 @@ fn parse_sign_and_base(s: &bytes) -> (i32, i32, i32, i32) {
             }
         }
     }
-    if i + 1 <s len {
-        if s[i] as i32_u == 48 {
-            c = s[i + 1] as i32_u;
-            if (c == 'X') | (c == 'x') {
-                base = 16;
+    if i + 1 <s len && s[i] as i32_u == 48 {
+        c = s[i + 1] as i32_u;
+        if (c == 'X') | (c == 'x') {
+            base = 16;
+            signedness = 0;
+            i += 2;
+        } else {
+            if (c == 'O') | (c == 'o') {
+                base = 8;
                 signedness = 0;
                 i += 2;
             } else {
-                if (c == 'O') | (c == 'o') {
-                    base = 8;
+                if (c == 'B') | (c == 'b') {
+                    base = 2;
                     signedness = 0;
                     i += 2;
                 } else {
-                    if (c == 'B') | (c == 'b') {
-                        base = 2;
+                    if (c == 'U') | (c == 'u') {
                         signedness = 0;
                         i += 2;
-                    } else {
-                        if (c == 'U') | (c == 'u') {
-                            signedness = 0;
-                            i += 2;
-                        }
                     }
                 }
             }
@@ -286,10 +284,8 @@ fn parse_int_format(s: &bytes) -> (i32, i32, i32, i32, i32) {
 #[export]
 fn format_int(vs: &eq, d: i32, small: i32) -> &eq {
     let s = vs as &bytes;
-    if s.length() == 2 {
-        if s[1] as i32_u == 'd' {
-            become format_int_default(d);
-        }
+    if s.length() == 2 && s[1] as i32_u == 'd' {
+        become format_int_default(d);
     }
     let (sign_style, alternate, signed, base, uppercase) = parse_int_format(s);
     let negative: i32;
@@ -313,14 +309,12 @@ fn format_int(vs: &eq, d: i32, small: i32) -> &eq {
     if negative | sign_style {
         i += 1;
     }
-    if alternate {
-        if d {
-            if base == 16 {
-                i += 2;
-            }
-            if base == 8 {
-                i += 1;
-            }
+    if alternate && d {
+        if base == 16 {
+            i += 2;
+        }
+        if base == 8 {
+            i += 1;
         }
     }
     let chars = uppercase ? uppercase_hex_table : lowercase_hex_table;
@@ -346,12 +340,10 @@ fn format_int(vs: &eq, d: i32, small: i32) -> &eq {
     // in C). Guarding on base here also stops the "0" from overwriting the
     // sign, since the digit-count phase above only reserves prefix room for
     // base 8/16.
-    if alternate & (base != 10) {
-        if i {
-            s[0] = '0';
-            if base == 16 {
-                s[1] = uppercase ? 'X' : 'x';
-            }
+    if alternate & (base != 10) && i {
+        s[0] = '0';
+        if base == 16 {
+            s[1] = uppercase ? 'X' : 'x';
         }
     }
     s;

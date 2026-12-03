@@ -1,0 +1,31 @@
+#[export]
+fn chain(x: i32, y: i32, z: i32) -> i32 {
+    let r = 0;
+    if x <s 1 && y != 0 { r = 1; }
+    if x && y && z { r += 2; }
+    if x && (y && z) { r += 4; }
+    if x && (y || z) { r += 8; }
+    r;
+}
+#[export]
+fn labelled(x: i32, y: i32, z: i32) -> i32 {
+    let r = 0;
+    'l: if x && y {
+        if z { br 'l; }
+        r = 1;
+    }
+    r;
+}
+#[export]
+fn value_form(x: i32, y: i32) -> i32 {
+    let r = 0;
+    if x && y { r = 1; } else { r = 2; }
+    #[likely] if x && y { r += 4; }
+    r += x && y;
+    r;
+}
+#[export]
+fn spin(x: i32, y: i32) -> i32 {
+    while x && y { x -= 1; }
+    x;
+}

@@ -220,10 +220,10 @@ fn re_match(vre: &eq, s: &bytes, pos: i32, accept_partial_match: i32) -> &eq {
                             'SIMPLEOPT: {
                                 // SIMPLEOPT
                                 idx = instr >>u 8;
-                                if pos <u len {
-                                    if in_bitset(cpool[idx + 1] as &bytes, s[pos] as i32_u) {
-                                        pos += 1;
-                                    }
+                                if
+                                    pos <u len
+                                        && in_bitset(cpool[idx + 1] as &bytes, s[pos] as i32_u) {
+                                    pos += 1;
                                 }
                                 br 'continue;
                             }
@@ -231,13 +231,8 @@ fn re_match(vre: &eq, s: &bytes, pos: i32, accept_partial_match: i32) -> &eq {
                                 // SIMPLESTAR
                                 idx = instr >>u 8;
                                 set = cpool[idx + 1] as &bytes;
-                                'loop: loop {
-                                    if pos <u len {
-                                        if in_bitset(set, s[pos] as i32_u) {
-                                            pos += 1;
-                                            br 'loop;
-                                        }
-                                    }
+                                while pos <u len && in_bitset(set, s[pos] as i32_u) {
+                                    pos += 1;
                                 }
                                 br 'continue;
                             }

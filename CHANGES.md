@@ -19,6 +19,9 @@ grammar keeps none, and both are versioned independently of the toolchain.
   `0` or `b`, and `a || b` is `1` or `b`. WebAssembly has no instruction for
   them, so they compile to an `if`, and converting a WebAssembly module shows
   `if a { b } else { 0 }` as `a && b` and `if a { 1 } else { b }` as `a || b`.
+  In the condition of an `if` with no `else`, or of a `while`, `a && b`
+  compiles to two nested `if`s, which skips building the `0` or `1`, and
+  converting a module shows nested `if`s of that kind as `if a && b { … }`.
 - `~x` is the bitwise complement of an integer, as in C: `~5` is `-6`.
   WebAssembly has no complement instruction, so `~x` compiles to `x ^ -1`,
   and converting a WebAssembly module now shows `x ^ -1` as `~x`.

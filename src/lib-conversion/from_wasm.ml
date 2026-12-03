@@ -3244,24 +3244,26 @@ let float_bin_op ctx (i0 : _ Src.instr) sz (op : Src.float_bin_op) =
   | Le -> compare (Le None)
   | Ge -> compare (Ge None)
 
+(* Whether [b] prints as an operand of [&&] or [||]: not a constant or a
+   statement. *)
+let reads_as_operand (b : _ Ast.instr) =
+  match b.desc with
+  | Int _ | Float _ | Char _ | Hole | Unreachable | Nop | Let _ | Set _ | Br _
+  | Br_if _ | Br_table _ | Br_on_null _ | Br_on_non_null _ | Br_on_cast _
+  | Br_on_cast_fail _ | Br_on_cast_desc_eq _ | Br_on_cast_desc_eq_fail _
+  | Return _ | Throw _ | ThrowRef _ | Sequence _ | Labelled _ ->
+      false
+  | _ -> true
+
 (* The operator an [if] is shown as: [a && b] for [if a => i32 { b } else { 0 }]
    and [a || b] for [if a => i32 { 1 } else { b }] (see {!Ast.logical}). Only an
    [i32] result, as written by [&&]/[||], and only when [b] reads as an operand:
    with a constant (as in [if a { 1 } else { 0 }]) or a statement it stays an
    [if]. *)
 let logical_operator (i : _ Ast.instr) =
-  let operand (b : _ Ast.instr) =
-    match b.desc with
-    | Int _ | Float _ | Char _ | Hole | Unreachable | Nop | Let _ | Set _ | Br _
-    | Br_if _ | Br_table _ | Br_on_null _ | Br_on_non_null _ | Br_on_cast _
-    | Br_on_cast_fail _ | Br_on_cast_desc_eq _ | Br_on_cast_desc_eq_fail _
-    | Return _ | Throw _ | ThrowRef _ | Sequence _ | Labelled _ ->
-        false
-    | _ -> true
-  in
   let is op =
     match Ast_utils.logical_shape op i with
-    | Some (_, b) -> operand b
+    | Some (_, b) -> reads_as_operand b
     | None -> false
   in
   match i.desc with
@@ -3269,6 +3271,76 @@ let logical_operator (i : _ Ast.instr) =
       if is Logical_and then Some Ast.Logical_and
       else if is Logical_or then Some Ast.Logical_or
       else None
+  | _ -> None
+
+(* The converse of the lowering [To_wasm] gives [if a && b { e }] with no
+   [else] (and no branch hint): [if a { if b { e } }]. On an [if] [i] of that
+   kind, return the node to show instead, if any:
+   - an [if] whose whole body is another such [if], and whose own label nothing
+     targets, becomes one [if] on [a && b], under the inner [if]'s label; a
+     chain [if a { if b { if c { e } } }] reads [a && b && c];
+   - an [&&] built as a value ([if a => i32 { b } else { 0 }]) in that
+     condition shows as the [if] it is, since [a && b] there would compile to
+     the nested form. *)
+let nested_and ~hinted (i : _ Ast.instr_desc) =
+  let void (typ : Ast.functype) = typ.params = [||] && typ.results = [||] in
+  match i with
+  | If ({ label = None; typ; cond; else_block = None; _ } as r)
+    when void typ && not hinted -> (
+      (* A value [&&] here would read as the nested form: show it as an [if]. *)
+      let cond =
+        match cond.desc with
+        | If ({ logical = Some Logical_and; _ } as c) ->
+            { cond with desc = If { c with logical = None } }
+        | _ -> cond
+      in
+      (* Located at [a], whose comments are looked up by that location: the
+         [&&], printed first, then takes a comment before [a], which goes
+         before the whole condition, as when [a && b] is parsed. *)
+      let and_ (a : _ Ast.instr) (b : _ Ast.instr) : _ Ast.instr =
+        contextual
+          {
+            desc =
+              Ast.If
+                {
+                  label = None;
+                  typ = { params = [||]; results = [| I32 |] };
+                  cond = a;
+                  if_block = Ast.no_loc [ b ];
+                  else_block =
+                    Some
+                      (Ast.no_loc [ expect I32 (Ast.no_loc_instr (Int "0")) ]);
+                  logical = Some Logical_and;
+                };
+            info = a.info;
+            hints = Wax_wasm.Hints.none;
+            expected = Unset;
+          }
+      in
+      (* [a && (x && y)] as [(a && x) && y], which compiles to the same nested
+         [if]s and reads without parentheses. *)
+      let rec chain a (b : _ Ast.instr) =
+        match b.desc with
+        | If { logical = Some Logical_and; _ } -> (
+            match Ast_utils.logical_shape Logical_and b with
+            | Some (x, y) -> and_ (chain a x) y
+            | None -> and_ a b)
+        | _ -> and_ a b
+      in
+      match r.if_block.desc with
+      | [
+       {
+         desc =
+           If ({ typ = inner_typ; cond = b; else_block = None; _ } as inner);
+         hints;
+         _;
+       };
+      ]
+        when void inner_typ
+             && Wax_wasm.Hints.is_empty hints
+             && reads_as_operand cond && reads_as_operand b ->
+          Some (Ast.If { inner with cond = chain cond b; logical = None })
+      | _ -> if cond == r.cond then None else Some (Ast.If { r with cond }))
   | _ -> None
 
 let int_bin_op ctx (i0 : _ Src.instr) sz (op : Src.int_bin_op) =
@@ -3578,9 +3650,14 @@ and instruction_desc ctx (i : _ Src.instr) : unit Stack.t =
       let desc logical =
         Ast.If { label; typ; cond; if_block; else_block; logical }
       in
-      Stack.push
-        (if inputs > 0 then 0 else outputs)
-        (block_node (desc (logical_operator (Ast.no_loc_instr (desc None)))))
+      let node =
+        match
+          nested_and ~hinted:(not (Wax_wasm.Hints.is_empty i.hints)) (desc None)
+        with
+        | Some d -> d
+        | None -> desc (logical_operator (Ast.no_loc_instr (desc None)))
+      in
+      Stack.push (if inputs > 0 then 0 else outputs) (block_node node)
   | TryTable { label = labl; typ; block; catches } ->
       let labl, block_ctx =
         push_label ctx ~loop:false

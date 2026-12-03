@@ -374,6 +374,13 @@ same code as `if a { b } else { 0 }`, and `a || b` to that of
 `if a { 1 } else { b }`. The decompiler shows such an `if` as `&&` or `||`,
 unless `b` is a constant.
 
+As the condition of an `if` with no `else`, or of a `while`, `&&` compiles to
+nested `if`s instead: `if a && b { e }` is `if a { if b { e } }`, which tests
+`b` only when `a` is true without building the `0` or `1` in between. A label
+on the `if` names the inner one. The decompiler shows two such nested `if`s as
+one `if` on `&&`. An `if` with a branch hint (`#[likely]`) keeps the first
+form, since the hint has no single `if` to go on.
+
 ### Unary Operations
 
 ```wax

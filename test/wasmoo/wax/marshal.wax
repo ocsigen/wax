@@ -590,12 +590,11 @@ fn intern_rec(s: &intern_state, h: &marshal_header) -> &eq {
             dest[pos] = v;
             if
                 // If this is an object, refresh its ID
-                (pos == 2) & (dest[0] == object_tag as &i31) {
-                // Predefined exception slots have a negative ID
-                // and should not be refreshed
-                if 0 <=s dest[2] as i32_s {
-                    _ = caml_set_oo_id(dest);
-                }
+                (pos == 2) & (dest[0] == object_tag as &i31) && 
+                    // Predefined exception slots have a negative ID
+                    // and should not be refreshed
+                    0 <=s dest[2] as i32_s {
+                _ = caml_set_oo_id(dest);
             }
             br 'loop;
         }

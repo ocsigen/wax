@@ -465,13 +465,8 @@ fn caml_parse_float(err_msg: &eq, v: &eq) -> &eq {
         s = s';
     }
     i = 0;
-    'skip_spaces: loop {
-        if i <u len {
-            if on_whitespace(s, i) {
-                i += 1;
-                br 'skip_spaces;
-            }
-        }
+    while i <u len && on_whitespace(s, i) {
+        i += 1;
     }
     let start = i;
     'error: do {
@@ -487,16 +482,12 @@ fn caml_parse_float(err_msg: &eq, v: &eq) -> &eq {
             i += 1;
         }
         let f: f64;
-        if i + 2 <u len {
-            if s[i] as i32_u == '0' {
-                if (s[i + 1] as i32_u & 0xdf) == 'X' {
-                    f = caml_float_of_hex(err_msg, s, i + 2);
-                    if negative {
-                        f = -f;
-                    }
-                    return { f };
-                }
+        if i + 2 <u len && s[i] as i32_u == '0' && (s[i + 1] as i32_u & 0xdf) == 'X' {
+            f = caml_float_of_hex(err_msg, s, i + 2);
+            if negative {
+                f = -f;
             }
+            return { f };
         }
         if i + 3 == len {
             c = s[i] as i32_u;

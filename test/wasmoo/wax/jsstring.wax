@@ -61,10 +61,8 @@
                    );
         string_builtins_available =
             0 != compare_strings(fromCharCodeArray([0], 0, 1), fromCharCodeArray([1], 0, 1));
-        if !text_converters_available {
-            if string_builtins_available {
-                buffer = [0; utf16_buffer_size];
-            }
+        if !text_converters_available && string_builtins_available {
+            buffer = [0; utf16_buffer_size];
         }
     }
 

@@ -558,13 +558,13 @@
       (local.set $len (array.len (local.get $s')))
       (local.set $s (local.get $s'))))
   (local.set $i (i32.const 0))
-  (loop $skip_spaces
+  (loop $loop
     (if (i32.lt_u (local.get $i) (local.get $len))
       (then
         (if (call $on_whitespace (local.get $s) (local.get $i))
           (then
             (local.set $i (i32.add (local.get $i) (i32.const 1)))
-            (br $skip_spaces))))))
+            (br $loop))))))
   (local.set $start (local.get $i))
   (block $error
     (br_if $error (i32.eq (local.get $i) (local.get $len)))

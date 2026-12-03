@@ -38,14 +38,13 @@
     (local $n i32)
     (local.set $n (i32.const 0))
     (loop $loop
-      (if
-        (if (result i32) (local.get $x)
-          (then (local.get $y))
-          (else (i32.const 0)))
+      (if (local.get $x)
         (then
-          (local.set $x (i32.sub (local.get $x) (i32.const 1)))
-          (local.set $n (i32.add (local.get $n) (i32.const 1)))
-          (br $loop))))
+          (if (local.get $y)
+            (then
+              (local.set $x (i32.sub (local.get $x) (i32.const 1)))
+              (local.set $n (i32.add (local.get $n) (i32.const 1)))
+              (br $loop))))))
     (local.get $n)
   )
 

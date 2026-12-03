@@ -252,24 +252,20 @@ fn caml_parse_engine(vtables: &eq, venv: &eq, vcmd: &eq, varg: &eq) -> &eq {
                     // testshift:
                     n1 = get(tbl_sindex, state);
                     n2 = n1 + env[env_curr_char] as i32_s;
-                    if (n1 != 0) & (n2 >=s 0) {
-                        if n2 <=s tables[tbl_tablesize] as i32_s {
-                            if get(tbl_check, n2) as &i31 == env[env_curr_char] {
-                                cmd = shift;
-                                br 'next;
-                            }
-                        }
+                    if
+                        (n1 != 0) & (n2 >=s 0) && n2 <=s tables[tbl_tablesize] as i32_s
+                            && get(tbl_check, n2) as &i31 == env[env_curr_char] {
+                        cmd = shift;
+                        br 'next;
                     }
                     n1 = get(tbl_rindex, state);
                     n2 = n1 + env[env_curr_char] as i32_s;
-                    if (n1 != 0) & (n2 >=s 0) {
-                        if n2 <=s tables[tbl_tablesize] as i32_s {
-                            if get(tbl_check, n2) as &i31 == env[env_curr_char] {
-                                n = get(tbl_table, n2);
-                                cmd = reduce;
-                                br 'next;
-                            }
-                        }
+                    if
+                        (n1 != 0) & (n2 >=s 0) && n2 <=s tables[tbl_tablesize] as i32_s
+                            && get(tbl_check, n2) as &i31 == env[env_curr_char] {
+                        n = get(tbl_table, n2);
+                        cmd = reduce;
+                        br 'next;
                     }
                     if errflag <=s 0 {
                         res = CALL_ERROR_FUNCTION;
@@ -285,18 +281,16 @@ fn caml_parse_engine(vtables: &eq, venv: &eq, vcmd: &eq, varg: &eq) -> &eq {
                             state1 = (env[env_s_stack] as &block)[sp + 1] as i32_s;
                             n1 = get(tbl_sindex, state1);
                             n2 = n1 + ERRCODE;
-                            if (n1 != 0) & (n2 >=s 0) {
-                                if n2 <=s tables[tbl_tablesize] as i32_s {
-                                    if get(tbl_check, n2) == ERRCODE {
-                                        if caml_parser_trace {
-                                            output(recovering_in_state);
-                                            output_int(state1);
-                                            output_nl();
-                                        }
-                                        cmd = shift_recover;
-                                        br 'next;
-                                    }
+                            if
+                                (n1 != 0) & (n2 >=s 0) && n2 <=s tables[tbl_tablesize] as i32_s
+                                    && get(tbl_check, n2) == ERRCODE {
+                                if caml_parser_trace {
+                                    output(recovering_in_state);
+                                    output_int(state1);
+                                    output_nl();
                                 }
+                                cmd = shift_recover;
+                                br 'next;
                             }
                             if caml_parser_trace {
                                 output(discarding_state);
@@ -379,13 +373,11 @@ fn caml_parse_engine(vtables: &eq, venv: &eq, vcmd: &eq, varg: &eq) -> &eq {
                     n1 = get(tbl_gindex, m);
                     n2 = n1 + state1;
                     'cont: do {
-                        if (n1 != 0) & (n2 >=s 0) {
-                            if n2 <=s tables[tbl_tablesize] as i32_s {
-                                if get(tbl_check, n2) == state1 {
-                                    state = get(tbl_table, n2);
-                                    br 'cont;
-                                }
-                            }
+                        if
+                            (n1 != 0) & (n2 >=s 0) && n2 <=s tables[tbl_tablesize] as i32_s
+                                && get(tbl_check, n2) == state1 {
+                            state = get(tbl_table, n2);
+                            br 'cont;
                         }
                         state = get(tbl_dgoto, m);
                     }

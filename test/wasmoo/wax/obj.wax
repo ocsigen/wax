@@ -309,10 +309,8 @@ fn caml_lazy_update_to_forward(v: &eq) -> &eq {
 
 #[export]
 fn caml_lazy_update_to_forcing(v: &eq) -> &eq {
-    if v is &block {
-        if obj_update_tag(v, lazy_tag, forcing_tag) {
-            return 0 as &i31;
-        }
+    if v is &block && obj_update_tag(v, lazy_tag, forcing_tag) {
+        return 0 as &i31;
     }
     1 as &i31;
 }
@@ -392,10 +390,8 @@ fn caml_get_cached_method(obj: &eq, vtag: &eq, vcacheid: &eq) -> &eq {
     let meths = (obj as &block)[1] as &block;
     let cacheid = vcacheid as i32_u;
     let ofs = method_cache[cacheid];
-    if ofs <u meths.length() {
-        if vtag == meths[ofs] {
-            return meths[ofs - 1];
-        }
+    if ofs <u meths.length() && vtag == meths[ofs] {
+        return meths[ofs - 1];
     }
     let tg = vtag as i32_s;
     let li = 3;

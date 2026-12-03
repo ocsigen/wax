@@ -70,10 +70,8 @@ fn caml_hash_mix_int64(h: i32, d: i64) -> i32 {
 #[export]
 fn caml_hash_mix_double(h: i32, d: f64) -> i32 {
     let i = d.to_bits();
-    if (i & 0x7FF0000000000000) == 0x7ff0000000000000 {
-        if (i & 0xFFFFFFFFFFFFF) != 0 {
-            i = 0x7ff0000000000001;
-        }
+    if (i & 0x7FF0000000000000) == 0x7ff0000000000000 && (i & 0xFFFFFFFFFFFFF) != 0 {
+        i = 0x7ff0000000000001;
     }
     if i == 0x8000000000000000 {
         i = 0;
@@ -84,10 +82,8 @@ fn caml_hash_mix_double(h: i32, d: f64) -> i32 {
 #[export]
 fn caml_hash_mix_float(h: i32, d: f32) -> i32 {
     let i = d.to_bits();
-    if (i & 0x7F800000) == 0x7F800000 {
-        if (i & 0x7FFFFF) != 0 {
-            i = 0x7F800001;
-        }
+    if (i & 0x7F800000) == 0x7F800000 && (i & 0x7FFFFF) != 0 {
+        i = 0x7F800001;
     }
     if i == 0x80000000 {
         i = 0;
@@ -97,10 +93,8 @@ fn caml_hash_mix_float(h: i32, d: f32) -> i32 {
 
 #[export]
 fn caml_hash_mix_float16(h: i32, i: i32) -> i32 {
-    if (i & 0x7c00) == 0x7c00 {
-        if i & 0x03ff {
-            i = 0x7C01;
-        }
+    if (i & 0x7c00) == 0x7c00 && i & 0x03ff {
+        i = 0x7C01;
     }
     if i == 0x8000 {
         i = 0;

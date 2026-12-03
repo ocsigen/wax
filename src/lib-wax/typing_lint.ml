@@ -1000,6 +1000,25 @@ let lint_condition ctx ?(is_while = false) (cond : _ Ast.instr) =
           ~value_text:(text a)
   | _ -> ()
 
+(* With no [else] and no branch hint, [if a && b { e }] compiles to
+   [if a { if b { e } }] (see [To_wasm]), and so does the [if] a [while] lowers
+   to: the right operand of each [&&] is then an [if] condition too, as the
+   Wasm validator sees it. The left one is the condition of the [&&] itself,
+   linted as such. *)
+let rec lint_and_operands ctx (cond : _ Ast.instr) =
+  let shape (c : _ Ast.instr) =
+    match c.desc with
+    | If { logical = Some Logical_and; _ } ->
+        Ast_utils.logical_shape Logical_and c
+    | _ -> None
+  in
+  match shape cond with
+  | Some (a, b) ->
+      lint_and_operands ctx a;
+      if Option.is_some (shape b) then lint_and_operands ctx b
+      else lint_condition ctx b
+  | None -> ()
+
 (* [nullable-access]: in a typed function body, every field or array access
    through a nullable reference, which traps if the reference is null. The
    accesses are those that compile to [struct.get]/[set], [array.get]/[set],
@@ -1213,13 +1232,18 @@ let rec lint_source ctx (i : _ Ast.instr) =
   let list l = List.iter (lint_source ctx) l in
   let opt o = Option.iter (lint_source ctx) o in
   match i.desc with
-  | If { cond; if_block; else_block; _ } ->
+  | If { typ; cond; if_block; else_block; _ } ->
       lint_condition ctx cond;
+      if
+        else_block = None && typ.params = [||] && typ.results = [||]
+        && Wax_wasm.Hints.is_empty i.hints
+      then lint_and_operands ctx cond;
       lint_source ctx cond;
       list if_block.desc;
       Option.iter (fun b -> list b.Annot.desc) else_block
   | While { cond; step; block; _ } ->
       lint_condition ctx ~is_while:true cond;
+      lint_and_operands ctx cond;
       lint_source ctx cond;
       opt step;
       list block.desc

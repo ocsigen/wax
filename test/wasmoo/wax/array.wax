@@ -89,18 +89,16 @@ fn caml_floatarray_create(n: &eq) -> &eq {
 fn caml_array_of_uniform_array(vinit: &eq) -> &eq {
     let init = vinit as &block;
     let size = init.length();
-    if size != 1 {
-        if init[1] is &float {
-            size -= 1;
-            let res: &float_array = [0; size];
-            let i: i32;
-            'loop: loop {
-                res[i] = (init[i + 1] as &float).f;
-                i += 1;
-                br_if 'loop i <u size;
-            }
-            return res;
+    if size != 1 && init[1] is &float {
+        size -= 1;
+        let res: &float_array = [0; size];
+        let i: i32;
+        'loop: loop {
+            res[i] = (init[i + 1] as &float).f;
+            i += 1;
+            br_if 'loop i <u size;
         }
+        return res;
     }
     return init;
 }

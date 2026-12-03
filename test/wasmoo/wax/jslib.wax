@@ -280,15 +280,13 @@ type bytes = [mut i8];
         let a = (unwrap(v) as &?extern)!;
         let l = array_length(a);
         let i: i32;
-        if l {
-            if array_get(a, 0) is &float {
-                let fa: &float_array = [0; l];
-                i = 0;
-                while i <u l : (i += 1) {
-                    fa[i] = (array_get(a, i) as &float).f;
-                }
-                return fa;
+        if l && array_get(a, 0) is &float {
+            let fa: &float_array = [0; l];
+            i = 0;
+            while i <u l : (i += 1) {
+                fa[i] = (array_get(a, i) as &float).f;
             }
+            return fa;
         }
         let a': &block = [0 as &i31; l + 1];
         i = 0;
@@ -378,10 +376,8 @@ type bytes = [mut i8];
                     acc = caml_callback_1(acc, wrap(get(args, i as &i31)));
                 }
             }
-            if kind {
-                if caml_is_closure(acc) {
-                    acc = caml_js_wrap_callback(acc);
-                }
+            if kind && caml_is_closure(acc) {
+                acc = caml_js_wrap_callback(acc);
             }
         }
         become unwrap(acc);
@@ -532,10 +528,8 @@ type bytes = [mut i8];
     #[export]
     fn caml_js_error_option_of_exception(vexn: &eq) -> &eq {
         let exn = vexn as &block;
-        if exn[0] == 0 as &i31 {
-            if exn[1] == caml_named_value(jsError) {
-                return [block|0 as &i31, exn[2]];
-            }
+        if exn[0] == 0 as &i31 && exn[1] == caml_named_value(jsError) {
+            return [block|0 as &i31, exn[2]];
         }
         0 as &i31;
     }
@@ -548,10 +542,8 @@ type bytes = [mut i8];
     #[export]
     fn caml_js_error_of_exception(vexn: &eq) -> &eq {
         let exn = vexn as &block;
-        if exn[0] == 0 as &i31 {
-            if exn[1] == caml_named_value(jsError) {
-                return exn[2];
-            }
+        if exn[0] == 0 as &i31 && exn[1] == caml_named_value(jsError) {
+            return exn[2];
         }
         wrap(null);
     }

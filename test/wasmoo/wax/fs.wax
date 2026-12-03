@@ -190,14 +190,13 @@ type block = [mut &eq];
             return current_dir;
         }
         let i: i32;
-        if path.length() >=u 2 {
-            if
-                (46 // '.'
-                     == path[0] as i32_u)
-                    & (47 // '/'
-                           == path[1] as i32_u) { // starts with "./"
-                i = 2;
-            }
+        if
+            path.length() >=u 2
+                && (46 // '.'
+                        == path[0] as i32_u)
+                       & (47 // '/'
+                              == path[1] as i32_u) { // starts with "./"
+            i = 2;
         }
         if i == path.length() { // "./"
             return current_dir;
@@ -221,15 +220,11 @@ type block = [mut &eq];
         let abs_path = make_absolute(name as &bytes);
         let i = abs_path.length() - 1;
         // remove trailing slashes
-        'loop: loop {
-            if i >=s 0 {
-                if
-                    47 // '/'
-                        == abs_path[i] as i32_u {
-                    i -= 1;
-                    br 'loop;
-                }
-            }
+        while
+            i >=s 0
+                && 47 // '/'
+                       == abs_path[i] as i32_u {
+            i -= 1;
         }
         i += 1;
         if i <u abs_path.length() {
@@ -246,19 +241,15 @@ type block = [mut &eq];
         // ignore it so it still matches "<prefix>/<rest>". The length guard
         // must be an enclosing `if`: `i32.and` evaluates both operands, so
         // folding it in would still read $prefix[$len - 1] when $len is 0.
-        if len >u 0 {
-            if prefix[len - 1] as i32_u == 47 // '/'
-            {
-                len -= 1;
-            }
+        if len >u 0 && prefix[len - 1] as i32_u == 47 // '/'
+        {
+            len -= 1;
         }
         if path.length() <u len {
             return 0;
         }
-        if path.length() >u len {
-            if path[len] as i32_u != 47 {
-                return 0;
-            }
+        if path.length() >u len && path[len] as i32_u != 47 {
+            return 0;
         }
         let i: i32;
         while i <u len : (i += 1) {
