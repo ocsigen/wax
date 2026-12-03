@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-a5873d1f.js";
+            window.path_to_searchindex_js = "searchindex-76d843da.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-15e75985.js"></script>
@@ -1563,6 +1563,12 @@ not <code>1</code>. WebAssembly has no instruction for either: <code>a &amp;&amp
 same code as <code>if a { b } else { 0 }</code>, and <code>a || b</code> to that of
 <code>if a { 1 } else { b }</code>. The decompiler shows such an <code>if</code> as <code>&amp;&amp;</code> or <code>||</code>,
 unless <code>b</code> is a constant.</p>
+<p>As the condition of an <code>if</code> with no <code>else</code>, or of a <code>while</code>, <code>&amp;&amp;</code> compiles to
+nested <code>if</code>s instead: <code>if a &amp;&amp; b { e }</code> is <code>if a { if b { e } }</code>, which tests
+<code>b</code> only when <code>a</code> is true without building the <code>0</code> or <code>1</code> in between. A label
+on the <code>if</code> names the inner one. The decompiler shows two such nested <code>if</code>s as
+one <code>if</code> on <code>&amp;&amp;</code>. An <code>if</code> with a branch hint (<code>#[likely]</code>) keeps the first
+form, since the hint has no single <code>if</code> to go on.</p>
 <h3 id="unary-operations"><a class="header" href="#unary-operations">Unary Operations</a></h3>
 <pre class="wax-highlight"><span class="hljs wax-code">-x          <span class="hljs-comment">// Negate</span>
 +x          <span class="hljs-comment">// Positive (no-op for integers)</span>
@@ -4214,6 +4220,7 @@ operator with <code>x</code> as its <em>left</em> operand) and reconstructs the 
 <tr><td><code>loop</code> + trailing back-<code>br_if</code> idiom</td><td><code>loop { ... br_if 'l cond; }</code> (kept as a plain loop)</td></tr>
 <tr><td><code>if ... else ...</code></td><td><code>if cond { ... } else { ... }</code></td></tr>
 <tr><td><code>if (result i32) a (then b) (else (i32.const 0))</code></td><td><code>a &amp;&amp; b</code></td></tr>
+<tr><td><code>if a (then (if b (then ...)))</code></td><td><code>if a &amp;&amp; b { ... }</code> (no <code>else</code>)</td></tr>
 <tr><td><code>if (result i32) a (then (i32.const 1)) (else b)</code></td><td><code>a || b</code></td></tr>
 <tr><td><code>br $l</code></td><td><code>br 'l</code></td></tr>
 <tr><td><code>br_if $l</code></td><td><code>br_if 'l cond</code>, or <code>br_if 'l (val, cond)</code> with a value</td></tr>

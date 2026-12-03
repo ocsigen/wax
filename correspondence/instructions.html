@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-a5873d1f.js";
+            window.path_to_searchindex_js = "../searchindex-76d843da.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-15e75985.js"></script>
@@ -370,6 +370,7 @@ operator with <code>x</code> as its <em>left</em> operand) and reconstructs the 
 <tr><td><code>loop</code> + trailing back-<code>br_if</code> idiom</td><td><code>loop { ... br_if 'l cond; }</code> (kept as a plain loop)</td></tr>
 <tr><td><code>if ... else ...</code></td><td><code>if cond { ... } else { ... }</code></td></tr>
 <tr><td><code>if (result i32) a (then b) (else (i32.const 0))</code></td><td><code>a &amp;&amp; b</code></td></tr>
+<tr><td><code>if a (then (if b (then ...)))</code></td><td><code>if a &amp;&amp; b { ... }</code> (no <code>else</code>)</td></tr>
 <tr><td><code>if (result i32) a (then (i32.const 1)) (else b)</code></td><td><code>a || b</code></td></tr>
 <tr><td><code>br $l</code></td><td><code>br 'l</code></td></tr>
 <tr><td><code>br_if $l</code></td><td><code>br_if 'l cond</code>, or <code>br_if 'l (val, cond)</code> with a value</td></tr>
