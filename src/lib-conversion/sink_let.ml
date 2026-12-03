@@ -452,6 +452,26 @@ let rec sink_into ((name, _) as decl) s =
             r.catches
         in
         Some { s with desc = Try { r with catches } }
+  | TryCatch r ->
+      let in_block = list_occurs name.desc r.block.desc in
+      let n_arms =
+        List.length
+          (List.filter (fun a -> list_occurs name.desc a.arm_body.desc) r.arms)
+      in
+      let count = (if in_block then 1 else 0) + n_arms in
+      if count <> 1 then None
+      else if in_block then
+        Some { s with desc = TryCatch { r with block = bl_loc r.block } }
+      else
+        let arms =
+          List.map
+            (fun a ->
+              if list_occurs name.desc a.arm_body.desc then
+                { a with arm_body = bl_loc a.arm_body }
+              else a)
+            r.arms
+        in
+        Some { s with desc = TryCatch { r with arms } }
   | Dispatch r ->
       (* The index is evaluated in the enclosing scope, so a use there pins the
          declaration outside; the arms are mutually exclusive, so a single

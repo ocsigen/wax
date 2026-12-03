@@ -320,7 +320,9 @@ and 'info instr = {
 
 and 'info trycatch_arm = {
   arm_tag : ident option;
+  arm_params : (ident option list, location) annotated option;
   arm_ref : bool;
+  arm_ref_bind : ident option option;
   arm_types : valtype array;
   arm_body : ('info instr list, location) annotated;
 }

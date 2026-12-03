@@ -992,6 +992,25 @@ module Error = struct
         ]
       ((text "Several parameters have the same name" ++ name x) ^^ text ".")
 
+  let duplicated_catch_binding context ~location ~prev_loc x =
+    report context ~location
+      ~related:
+        [
+          {
+            Wax_utils.Diagnostic.location = prev_loc;
+            message = text "other binding here";
+          };
+        ]
+      ((text "Several catch bindings have the same name" ++ name x) ^^ text ".")
+
+  let catch_binding_count context ~location ~tag ~expected ~provided =
+    report context ~location
+      (text "This catch arm binds"
+      ++ Message.int provided
+      ++ text (if provided = 1 then "value," else "values,")
+      ++ text "but tag" ++ name tag ++ text "carries" ++ Message.int expected
+      ++ text (if expected = 1 then "value." else "values."))
+
   let constant_expression_required context ~location =
     report context ~location
       (text "Only constant expressions are allowed here.")
@@ -12341,20 +12360,23 @@ and type_trycatch_arms ctx label ~results arms =
      [check_trytable_catches]' tag validation (a caught tag must have no
      results). *)
   let entry arm =
-    let payload =
+    let tag_found, payload =
       match arm.arm_tag with
       | Some tag -> (
           match Tbl.find ctx.diagnostics ctx.tags tag with
           | Some { params; results = r } ->
               if r <> [||] then
                 Error.tag_with_results ctx.diagnostics ~location:tag.info;
-              Array.map (fun p -> param_type p) params
-          | None -> [||])
-      | None -> [||]
+              (true, Array.map (fun p -> param_type p) params)
+          | None -> (false, [||]))
+      | None -> (true, [||])
     in
-    if arm.arm_ref then
-      Array.append payload [| Ast.Ref { nullable = false; typ = Exn } |]
-    else payload
+    let e =
+      if arm.arm_ref then
+        Array.append payload [| Ast.Ref { nullable = false; typ = Exn } |]
+      else payload
+    in
+    (tag_found, Array.length payload, e)
   in
   let entries = List.map entry arms in
   (* Each arm but the last one either leaves the try when it reaches its end
@@ -12377,13 +12399,79 @@ and type_trycatch_arms ctx label ~results arms =
   in
   register arms exits;
   let internalized e = array_map_opt (internalize ctx) e in
+  let bind_arm_locals arm ~tag_found ~n_payload params_opt =
+    let arm_ctx =
+      {
+        ctx with
+        locals = ctx.locals;
+        initialized_locals = ctx.initialized_locals;
+      }
+    in
+    let seen = ref StringMap.empty in
+    let bind_one (id : Ast.ident) cell_opt =
+      match StringMap.find_opt id.desc !seen with
+      | Some prev_loc ->
+          Error.duplicated_catch_binding ctx.diagnostics ~location:id.info
+            ~prev_loc id
+      | None ->
+          seen := StringMap.add id.desc id.info !seen;
+          let ity =
+            Option.bind cell_opt (fun cell ->
+                match Cell.get cell with Valtype vt -> Some vt | _ -> None)
+          in
+          arm_ctx.locals <- StringMap.add id.desc (ity, id.info) arm_ctx.locals;
+          arm_ctx.local_decls := id :: !(arm_ctx.local_decls);
+          mark_initialized arm_ctx id.desc
+    in
+    (match arm.arm_params with
+    | Some ps ->
+        (if tag_found && List.length ps.desc <> n_payload then
+           match arm.arm_tag with
+           | Some tag ->
+               Error.catch_binding_count ctx.diagnostics ~location:ps.info ~tag
+                 ~expected:n_payload ~provided:(List.length ps.desc)
+           | None -> ());
+        List.iteri
+          (fun idx id_opt ->
+            Option.iter
+              (fun id ->
+                let cell_opt =
+                  match params_opt with
+                  | Some params when idx < n_payload -> Some params.(idx)
+                  | _ -> None
+                in
+                bind_one id cell_opt)
+              id_opt)
+          ps.desc
+    | None -> ());
+    (match arm.arm_ref_bind with
+    | Some (Some id) ->
+        let cell_opt =
+          match params_opt with
+          | Some params when Array.length params > n_payload ->
+              Some params.(Array.length params - 1)
+          | _ -> None
+        in
+        bind_one id cell_opt
+    | Some None | None -> ());
+    let remaining_params =
+      match params_opt with
+      | None -> None
+      | Some params ->
+          if Option.is_some arm.arm_params then Some [||]
+          else if Option.is_some arm.arm_ref_bind then
+            Some (Array.sub params 0 n_payload)
+          else Some params
+    in
+    (arm_ctx, remaining_params)
+  in
   let rec go arms entries exits =
     match (arms, entries, exits) with
     | [], [], [] -> []
-    | arm :: arms', e :: entries', ex :: exits' ->
+    | arm :: arms', (tag_found, n_payload, e) :: entries', ex :: exits' ->
         let exit_types =
           match entries' with
-          | e' :: _ when not ex -> internalized e'
+          | (_, _, e') :: _ when not ex -> internalized e'
           | _ -> Some results
         in
         (* The [fallthrough;] ending an arm but the last one is not a statement
@@ -12405,8 +12493,11 @@ and type_trycatch_arms ctx label ~results arms =
                 } )
           | _ -> ([], arm)
         in
+        let arm_ctx, remaining_params =
+          bind_arm_locals arm ~tag_found ~n_payload (internalized e)
+        in
         let arm' =
-          match (internalized e, exit_types) with
+          match (remaining_params, exit_types) with
           | Some params, Some exits ->
               (* The ARM's own span, not the try's: an arm is a block of its own,
                  and anchoring its reports at the enclosing try makes them collide
@@ -12417,7 +12508,7 @@ and type_trycatch_arms ctx label ~results arms =
                  fuzzer caught). Same fix as [type_try_catches] for a legacy
                  [try]'s handlers. *)
               let body' =
-                block ctx arm.arm_body.Annot.info label params exits results
+                block arm_ctx arm.arm_body.Annot.info label params exits results
                   arm.arm_body.desc
               in
               {
@@ -12430,7 +12521,7 @@ and type_trycatch_arms ctx label ~results arms =
                  recover by typing the body as a plain result-producing block
                  rather than cascading. *)
               let body' =
-                block ctx arm.arm_body.Annot.info label [||] results results
+                block arm_ctx arm.arm_body.Annot.info label [||] results results
                   arm.arm_body.desc
               in
               {

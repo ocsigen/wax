@@ -798,14 +798,30 @@ module.exports = grammar({
       '}',
     ),
 
+    catch_binding: $ => choice($.identifier, '_'),
+
+    catch_params: $ => seq(
+      '(',
+      optional(seq($.catch_binding, repeat(seq(',', $.catch_binding)), optional(','))),
+      ')',
+    ),
+
     trycatch_arm: $ => seq(
       field('tag', $.identifier),
-      optional('&'),
-      '=>',
+      choice(
+        seq(optional(field('params', $.catch_params)), '=>'),
+        seq('&', optional(field('ref', $.catch_binding)), '=>'),
+        seq(field('params', $.catch_params), '&', field('ref', $.catch_binding), '=>'),
+      ),
       field('body', $._braced_block),
     ),
 
-    trycatch_all: $ => seq('_', optional('&'), '=>', field('body', $._braced_block)),
+    trycatch_all: $ => seq(
+      '_',
+      optional(seq('&', optional(field('ref', $.catch_binding)))),
+      '=>',
+      field('body', $._braced_block),
+    ),
 
     // The deprecated legacy try/catch instructions, under their own keyword.
     try_legacy_expression: $ => seq(

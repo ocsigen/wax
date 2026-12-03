@@ -84,6 +84,7 @@
     1x Expecting '!', 'fn', or a heap type.
     2x Expecting '&' or '->'.
     2x Expecting '&' or '=>'.
+    1x Expecting '&', '=>', or a binding list.
     1x Expecting ''' or an identifier.
     1x Expecting ''', '->', ';', or '{'.
     1x Expecting ''', ':', '{', or a function type.
@@ -94,9 +95,12 @@
     1x Expecting '(', '=', ']', or an attribute guard.
        <_>This '[' opens the enclosing construct.
     9x Expecting '('.
-    3x Expecting ')' or ','.
+    4x Expecting ')' or ','.
     1x Expecting ')' or a call target.
     1x Expecting ')' or a call target.
+       <_>This '(' opens the enclosing construct.
+    1x Expecting ')' or a catch binding.
+    1x Expecting ')' or a catch binding.
        <_>This '(' opens the enclosing construct.
     1x Expecting ')' or a condition.
     1x Expecting ')' or a condition.
@@ -180,7 +184,8 @@
        <_>This '[' opens the enclosing construct.
     4x Expecting '='.
     2x Expecting '=>' or '{'.
-    6x Expecting '=>'.
+    2x Expecting '=>' or a catch binding.
+    7x Expecting '=>'.
     1x Expecting '?', a cast type, or a descriptor operand.
     2x Expecting '?', a descriptor operand, or a reference type.
     1x Expecting '@'.
@@ -229,7 +234,8 @@
        <_>This '{' opens the enclosing construct.
     8x Expecting a block or a block type.
     3x Expecting a block type.
-   25x Expecting a block.
+   29x Expecting a block.
+    1x Expecting a catch binding.
     4x Expecting a composite type.
     4x Expecting a condition expression.
     1x Expecting a condition literal.

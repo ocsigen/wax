@@ -10,6 +10,14 @@ grammar keeps none, and both are versioned independently of the toolchain.
 
 ### Language
 
+- Arms of a structured `try ... catch` can now bind or discard their payload
+  and `&exn` reference in the arm header instead of leaving them on the stack:
+  `overflow(code) => { code + 1; }`, `pair(a, _) & exn => { … }`,
+  `timeout & _ => { 0 - 1; }`, `_ & exn => { throw_ref exn; }`. Each binding
+  lowers directly to a `local.set` (or `drop` for `_`) at the start of the arm;
+  bare `tag => { _; }` and `tag & => { … }` remain valid for stack-only code.
+  Converting from WebAssembly recovers arm bindings from leading arm-local
+  `let` / `_ = _` statements.
 - An arm of a `match`, `dispatch` or `try` that reaches its end now leaves the
   construct, like a branch of an `if`, and the values it leaves are the
   construct's result: `let r = match v { p: &point => { p.x; } _ => { 0; } };`.

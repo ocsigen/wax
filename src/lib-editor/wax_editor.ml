@@ -1019,7 +1019,31 @@ let function_locals ast target =
                   | Let (bindings, _) -> binding_completions bindings
                   | _ -> []
                 else if le (pos i.info.loc_start) target then
-                  scope (Wax_lang.Ast_utils.sub_instrs i)
+                  let arm_bindings =
+                    match i.desc with
+                    | TryCatch { arms; _ } ->
+                        List.concat_map
+                          (fun (a : _ Wax_lang.Ast.trycatch_arm) ->
+                            if
+                              le (pos a.arm_body.info.loc_start) target
+                              && le target (pos a.arm_body.info.loc_end)
+                            then
+                              let ids =
+                                (match a.arm_params with
+                                  | Some ps -> ps.desc
+                                  | None -> [])
+                                @
+                                match a.arm_ref_bind with
+                                | Some b -> [ b ]
+                                | None -> []
+                              in
+                              binding_completions
+                                (List.map (fun id -> (id, None)) ids)
+                            else [])
+                          arms
+                    | _ -> []
+                  in
+                  arm_bindings @ scope (Wax_lang.Ast_utils.sub_instrs i)
                 else [])
               instrs
           in
@@ -1906,6 +1930,22 @@ let semantic_tokens_string ?(encoding = UTF16) src =
                                  add id.Wax_utils.Ast.info "variable"
                              | None, _ -> ())
                            bs
+                     | TryCatch { arms; _ } ->
+                         List.iter
+                           (fun (a : _ Wax_lang.Ast.trycatch_arm) ->
+                             Option.iter
+                               (fun (ps : _ Wax_utils.Ast.annotated) ->
+                                 List.iter
+                                   (Option.iter
+                                      (fun (id : Wax_lang.Ast.ident) ->
+                                        add id.Wax_utils.Ast.info "variable"))
+                                   ps.desc)
+                               a.arm_params;
+                             Option.iter
+                               (Option.iter (fun (id : Wax_lang.Ast.ident) ->
+                                    add id.Wax_utils.Ast.info "variable"))
+                               a.arm_ref_bind)
+                           arms
                      | _ -> ()))
                 instrs
           | Global { name; _ }
