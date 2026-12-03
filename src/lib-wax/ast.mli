@@ -332,7 +332,15 @@ and 'info instr = {
 
 and 'info trycatch_arm = {
   arm_tag : ident option;  (** [None] for the trailing catch-all *)
+  arm_params : (ident option list, location) annotated option;
+      (** [Some bs] when [(b1, …, bn)] was written ([None] in the list for [_]
+          to discard that slot); [None] when omitted (the tag's payload stays on
+          the stack) *)
   arm_ref : bool;  (** [&] arm: the [&exn] is delivered above the payload *)
+  arm_ref_bind : ident option option;
+      (** For an [&] arm: [Some (Some id)] for [& id], [Some None] for [& _],
+          [None] for bare [&] (the [&exn] stays on the stack). Always [None]
+          when [arm_ref = false]. *)
   arm_types : valtype array;
       (** the arm's entry stack — the tag's payload, plus the [&exn] for a [&]
           arm: [[||]] as parsed, filled by the typer for [To_wasm]'s re-lowering

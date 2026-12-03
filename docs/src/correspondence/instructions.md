@@ -591,7 +591,7 @@ A GC array can also be filled from a segment with `arr.init(seg, dest, src, len)
 | `try_table ... catch_ref $tag $l ...` | `try { ... } catch [tag & -> 'l, ...]` |
 | `try_table ... catch_all $l ...` | `try { ... } catch [_ -> 'l, ...]` |
 | `try_table ... catch_all_ref $l ...` | `try { ... } catch [_ & -> 'l, ...]` |
-| `try_table` + block ladder | `try { ... } catch { tag => { ... } tag & => { ... } _ => { ... } }` |
+| `try_table` + block ladder | `try { ... } catch { tag(x) => { ... } tag & e => { ... } _ => { ... } }` |
 | `try ... catch $tag ...` | `try_legacy { ... } catch { tag => { ... } ... }` |
 | `try ... catch_all ...` | `try_legacy { ... } catch { _ => { ... } }` |
 

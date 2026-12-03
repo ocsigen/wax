@@ -65,6 +65,140 @@ let rec split_last = function
 
 let void = { params = [||]; results = [||] }
 
+let same_heaptype (a : heaptype) (b : heaptype) =
+  match (a, b) with
+  | Type x, Type y | Exact x, Exact y -> String.equal x.desc y.desc
+  | Func, Func
+  | NoFunc, NoFunc
+  | Exn, Exn
+  | NoExn, NoExn
+  | Cont, Cont
+  | NoCont, NoCont
+  | Extern, Extern
+  | NoExtern, NoExtern
+  | Any, Any
+  | Eq, Eq
+  | I31, I31
+  | Struct, Struct
+  | Array, Array
+  | None_, None_ ->
+      true
+  | _ -> false
+
+let same_valtype (a : valtype) (b : valtype) =
+  match (a, b) with
+  | I32, I32 | I64, I64 | F32, F32 | F64, F64 | V128, V128 -> true
+  | Alias x, Alias y -> String.equal x.desc y.desc
+  | Ref r1, Ref r2 -> r1.nullable = r2.nullable && same_heaptype r1.typ r2.typ
+  | _ -> false
+
+(* A leading statement that consumes [k >= 1] stack values directly from holes
+   and binds or drops each: [let x = _;], [_ = _;], or a multi-binding
+   [let (x, _) = _;] / [let (x, _) = (_, _);]. Returned in top-of-stack-first
+   order (the order Wasm pops them). *)
+let hole_let_bindings (stmt : location instr) =
+  let is_hole (e : location instr) =
+    match e.desc with Hole -> true | _ -> false
+  in
+  match stmt.desc with
+  | Let ([ b ], Some e) when is_hole e -> Some [ b ]
+  | Let ((_ :: _ as bs), Some e)
+    when is_hole e
+         ||
+         match e.desc with
+         | Sequence hs ->
+             List.length hs = List.length bs && List.for_all is_hole hs
+         | _ -> false ->
+      Some (List.rev bs)
+  | _ -> None
+
+(* Absorb leading [let x = _;] / [_ = _;] statements at the start of a
+   structured [try] arm into [arm_params] and [arm_ref_bind]. Only bindings
+   whose types match [arm_types] (so a widened local annotation stays explicit)
+   and whose names are distinct are absorbed; partial payload binds stay in the
+   body since the surface syntax binds either all payload slots or none. *)
+let absorb_arm_bindings (arm : location trycatch_arm) =
+  let n_total = Array.length arm.arm_types in
+  if n_total = 0 then arm
+  else
+    let n_payload = if arm.arm_ref then n_total - 1 else n_total in
+    let rec check_step seen idx acc = function
+      | [] -> Some (seen, idx, acc)
+      | (id_opt, ty_opt) :: rest ->
+          if idx < 0 then None
+          else
+            let ty_ok =
+              match ty_opt with
+              | None -> true
+              | Some ty -> same_valtype ty arm.arm_types.(idx)
+            in
+            let name_ok, seen' =
+              match id_opt with
+              | None -> (true, seen)
+              | Some (id : ident) ->
+                  if List.mem id.desc seen then (false, seen)
+                  else (true, id.desc :: seen)
+            in
+            if ty_ok && name_ok then
+              check_step seen' (idx - 1) (id_opt :: acc) rest
+            else None
+    in
+    let rec peel seen idx acc stmts =
+      if idx < 0 then (acc, stmts)
+      else
+        match stmts with
+        | s :: rest -> (
+            match hole_let_bindings s with
+            | Some bs -> (
+                match check_step seen idx acc bs with
+                | Some (seen', idx', acc') -> peel seen' idx' acc' rest
+                | None -> (acc, stmts))
+            | None -> (acc, stmts))
+        | [] -> (acc, stmts)
+    in
+    let acc, rest = peel [] (n_total - 1) [] arm.arm_body.desc in
+    (* [acc] is in bottom-to-top order (last popped = lowest index is at head). *)
+    let count = List.length acc in
+    if count = n_total then
+      let arm_params, arm_ref_bind =
+        if arm.arm_ref then
+          match List.rev acc with
+          | ref_b :: rev_payload ->
+              let params =
+                if n_payload > 0 && Option.is_some arm.arm_tag then
+                  Some (no_loc (List.rev rev_payload))
+                else None
+              in
+              (params, Some ref_b)
+          | [] -> assert false
+        else if n_payload > 0 && Option.is_some arm.arm_tag then
+          (Some (no_loc acc), None)
+        else (None, None)
+      in
+      {
+        arm with
+        arm_params;
+        arm_ref_bind;
+        arm_body = { arm.arm_body with desc = rest };
+      }
+    else if arm.arm_ref then
+      (* Could not bind all payload values; try absorbing just the top [&exn]. *)
+      match arm.arm_body.desc with
+      | s :: rest -> (
+          match hole_let_bindings s with
+          | Some [ ((id_opt, _) as b) ] -> (
+              match check_step [] (n_total - 1) [] [ b ] with
+              | Some _ ->
+                  {
+                    arm with
+                    arm_ref_bind = Some id_opt;
+                    arm_body = { arm.arm_body with desc = rest };
+                  }
+              | None -> arm)
+          | _ -> arm)
+      | [] -> arm
+    else arm
+
 let rec rewrite_instr ~can_strip (i : location instr) : location instr =
   (* Inner constructs first: whether an arm reaches its end depends on how
      the constructs ending it are recovered. *)
@@ -114,7 +248,7 @@ let rec rewrite_instr ~can_strip (i : location instr) : location instr =
                   | None -> body a (mark_fallthrough b))
                 arms
             in
-            let arms = arms @ [ last ] in
+            let arms = List.map absorb_arm_bindings (arms @ [ last ]) in
             (* The label stays only if something still branches to it. *)
             let label =
               match r.label with

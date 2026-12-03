@@ -101,8 +101,7 @@ and trailing-diverging shapes alike — and re-compilation is a fixed point.
           find(k);
       } catch {
           overflow => {}
-          timeout & => {
-              _ = _;
+          timeout & _ => {
               0 - 1;
           }
           _ => {
@@ -134,8 +133,7 @@ and trailing-diverging shapes alike — and re-compilation is a fixed point.
       (try {
            find(k);
        } catch {
-           overflow => {
-               _ = _;
+           overflow(_) => {
                return 0 - 1;
            }
        } + 1);

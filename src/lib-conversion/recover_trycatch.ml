@@ -196,7 +196,9 @@ and try_fold (i : location instr) : location instr option =
                 Some
                   {
                     arm_tag = tag;
+                    arm_params = None;
                     arm_ref = ref_;
+                    arm_ref_bind = None;
                     arm_types = types;
                     arm_body = no_loc body;
                   }

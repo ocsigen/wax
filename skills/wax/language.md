@@ -1951,6 +1951,16 @@ the payload, and a bare `_ => { … }` (or `_ & => { … }`) matches any
 exception, grammar-enforced last. Leave the catch-all out to let unmatched
 exceptions propagate.
 
+An arm may also bind or discard its delivered values in the arm header instead
+of leaving them on the stack: `tag(a, b) => { … }` binds the tag's payload
+values to arm-scoped locals (use `_` for a slot to drop, as in
+`tag(a, _) => { … }` or `overflow(_) => { … }`), and `& exn` or `& _` binds or
+drops the `&exn` reference (`timeout & _ => { … }`, `overflow(code) & exn => { … }`,
+`_ & exn => { … }`). Because WebAssembly delivers `&exn` on top of the payload,
+binding a tag's payload on a `&` arm requires binding or discarding `&` too
+(`tag(x) & exn` or `tag(x) & _`), whereas `tag & exn` binds `&exn` alone and
+leaves any payload on the stack.
+
 The body's normal completion supplies the try's value. As for `dispatch` and
 `match`, an arm that reaches its end **leaves the try**, and the values it
 leaves are the try's value; an arm that ends in `fallthrough;` runs on into the
@@ -1965,8 +1975,8 @@ fn lookup(k: i32) -> i32 {
     try i32 {
         find(k);                     // may throw `overflow` or `timeout`
     } catch {
-        overflow => { _; }           // `_` is the thrown i32 payload
-        timeout & => { _ = _; 0 - 1; }  // drop the &exn
+        overflow(code) => { code; }  // bind the thrown i32 payload
+        timeout & _ => { 0 - 1; }    // drop the &exn
         _ => { 0; }                  // catch-all
     }
 }

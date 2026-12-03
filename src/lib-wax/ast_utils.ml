@@ -724,6 +724,28 @@ let lower_trycatch ~exit ~arm_info ~block_info ~join ~arm_labels ~typ ~block
     if typ.results = [||] then [ trytable; mk (Br (join, None)) ]
     else [ mk (Br (join, Some trytable)) ]
   in
+  let arm_binding_stmts (arm : _ trycatch_arm) =
+    let params = match arm.arm_params with Some ps -> ps.desc | None -> [] in
+    let ref_b = match arm.arm_ref_bind with Some b -> [ b ] | None -> [] in
+    let bindings = params @ ref_b in
+    if bindings = [] then []
+    else
+      let n_total = Array.length arm.arm_types in
+      let n_bind = List.length bindings in
+      let offset = n_total - n_bind in
+      let decls =
+        List.mapi
+          (fun idx id_opt ->
+            let ty =
+              if offset + idx >= 0 && offset + idx < n_total then
+                Some arm.arm_types.(offset + idx)
+              else None
+            in
+            (id_opt, ty))
+          bindings
+      in
+      [ mk (Let (decls, Some (mk Hole))) ]
+  in
   (* [prev] is the arm whose body ends [inner], if any: the block holding it
      carries that arm's location when asked. *)
   let rec wrap ?prev inner labels arms =
@@ -745,7 +767,9 @@ let lower_trycatch ~exit ~arm_info ~block_info ~join ~arm_labels ~typ ~block
               { blk with info = f p.arm_body.info }
           | _ -> blk
         in
-        wrap ~prev:arm (blk :: arm.arm_body.desc) labels' arms'
+        wrap ~prev:arm
+          (blk :: (arm_binding_stmts arm @ arm.arm_body.desc))
+          labels' arms'
     | _ -> assert false
   in
   mk

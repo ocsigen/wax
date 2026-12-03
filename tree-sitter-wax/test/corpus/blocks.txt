@@ -71,6 +71,52 @@ fn f() { try { nop; } catch { e => { nop; } t & => { nop; } _ => { nop; } } }
           body: (nop))))))
 
 ==================
+structured try-catch with bindings
+==================
+
+fn f() {
+  try { nop; } catch {
+    a(x) => { nop; }
+    b(x, _) & e => { nop; }
+    c & _ => { nop; }
+    _ & e => { nop; }
+  }
+}
+
+---
+
+(source_file
+  (function_definition
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (try_expression
+        body: (nop)
+        (trycatch_arm
+          tag: (identifier)
+          params: (catch_params
+            (catch_binding
+              (identifier)))
+          body: (nop))
+        (trycatch_arm
+          tag: (identifier)
+          params: (catch_params
+            (catch_binding
+              (identifier))
+            (catch_binding))
+          ref: (catch_binding
+            (identifier))
+          body: (nop))
+        (trycatch_arm
+          tag: (identifier)
+          ref: (catch_binding)
+          body: (nop))
+        (trycatch_all
+          ref: (catch_binding
+            (identifier))
+          body: (nop))))))
+
+==================
 legacy try-catch
 ==================
 

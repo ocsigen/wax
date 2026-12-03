@@ -356,11 +356,13 @@ and try_ t d : Ast.location Ast.instr =
    the last arm). *)
 and try_catch t d : Ast.location Ast.instr =
   let typ = Ast.{ params = [||]; results = [| valtype t |] } in
-  let arm ?tag ?(ref_ = false) body =
+  let arm ?tag ?params ?(ref_ = false) ?ref_bind body =
     Ast.
       {
         arm_tag = tag;
+        arm_params = Option.map Ast.no_loc params;
         arm_ref = ref_;
+        arm_ref_bind = ref_bind;
         arm_types = [||];
         arm_body = Ast.no_loc body;
       }
@@ -368,10 +370,18 @@ and try_catch t d : Ast.location Ast.instr =
   let drop = nl (Ast.Let ([ (None, None) ], Some (nl Ast.Hole))) in
   let catch_all = arm [ gen t (d - 1) ] in
   let arms =
-    match rnd (if t = I32 then 4 else 3) with
+    match rnd (if t = I32 then 6 else 4) with
     | 0 -> [ catch_all ]
     | 1 -> [ arm ~tag:(id "oops") [ drop ]; catch_all ]
     | 2 -> [ arm ~tag:(id "stop") ~ref_:true [ drop ]; catch_all ]
+    | 3 ->
+        [ arm ~tag:(id "oops") ~params:[ None ] [ gen t (d - 1) ]; catch_all ]
+    | 4 ->
+        [
+          arm ~tag:(id "oops")
+            ~params:[ Some (id "e") ]
+            [ nl (Ast.Get (id "e")) ];
+        ]
     | _ -> [ arm ~tag:(id "oops") [ nl Ast.Hole ] ]
   in
   nl

@@ -1018,10 +1018,32 @@ let rec instr prec pp (i : _ instr) =
                                 (match arm.arm_tag with
                                 | Some tag -> identifier pp tag.desc
                                 | None -> operator pp "_");
+                                (match arm.arm_params with
+                                | Some ps ->
+                                    punctuation pp "(";
+                                    list
+                                      ~sep:(fun pp () ->
+                                        punctuation pp ",";
+                                        space pp ())
+                                      (fun pp -> function
+                                        | Some (id : ident) ->
+                                            identifier pp id.desc
+                                        | None -> operator pp "_")
+                                      pp ps.desc;
+                                    punctuation pp ")"
+                                | None -> ());
                                 space pp ();
                                 if arm.arm_ref then (
                                   operator pp "&";
-                                  space pp ());
+                                  space pp ();
+                                  match arm.arm_ref_bind with
+                                  | Some (Some id) ->
+                                      identifier pp id.desc;
+                                      space pp ()
+                                  | Some None ->
+                                      operator pp "_";
+                                      space pp ()
+                                  | None -> ());
                                 punctuation pp "=>";
                                 space pp ();
                                 punctuation pp "{");

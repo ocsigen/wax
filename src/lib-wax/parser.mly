@@ -1045,21 +1045,46 @@ on_clauses:
 legacy_catch:
 | t = ident "=>" l = braced_block { (t, l) }
 
-(* A structured [try]'s catch arm: [tag => { … }], [tag & => { … }] (catch_ref:
-   the [&exn] is delivered above the payload); the catch-all ([_ => { … }],
-   [_ & => { … }]) is grammar-enforced last, matching try_table's
+(* A structured [try]'s catch arm: [tag => { … }], [tag(x, _) => { … }],
+   [tag & => { … }], [tag & e => { … }], [tag(x) & e => { … }] (catch_ref:
+   the [&exn] is delivered above the payload, so binding the payload with [&]
+   also binds or discards the [&exn]); the catch-all ([_ => { … }], [_ & => { … }],
+   [_ & e => { … }]) is grammar-enforced last, matching try_table's
    first-match-wins clause order. *)
+catch_binding:
+| id = ident { Some id }
+| "_" { None }
+
+catch_params:
+| "(" l = separated_list_trailing(",", catch_binding) ")" { annot $sloc l }
+
 catch_arm:
 | t = ident "=>" l = braced_block
-  { {arm_tag = Some t; arm_ref = false; arm_types = [||]; arm_body = l} }
+  { {arm_tag = Some t; arm_params = None; arm_ref = false; arm_ref_bind = None;
+     arm_types = [||]; arm_body = l} }
+| t = ident ps = catch_params "=>" l = braced_block
+  { {arm_tag = Some t; arm_params = Some ps; arm_ref = false;
+     arm_ref_bind = None; arm_types = [||]; arm_body = l} }
 | t = ident "&" "=>" l = braced_block
-  { {arm_tag = Some t; arm_ref = true; arm_types = [||]; arm_body = l} }
+  { {arm_tag = Some t; arm_params = None; arm_ref = true; arm_ref_bind = None;
+     arm_types = [||]; arm_body = l} }
+| t = ident "&" r = catch_binding "=>" l = braced_block
+  { {arm_tag = Some t; arm_params = None; arm_ref = true;
+     arm_ref_bind = Some r; arm_types = [||]; arm_body = l} }
+| t = ident ps = catch_params "&" r = catch_binding "=>" l = braced_block
+  { {arm_tag = Some t; arm_params = Some ps; arm_ref = true;
+     arm_ref_bind = Some r; arm_types = [||]; arm_body = l} }
 
 catch_all_arm:
 | "_" "=>" l = braced_block
-  { {arm_tag = None; arm_ref = false; arm_types = [||]; arm_body = l} }
+  { {arm_tag = None; arm_params = None; arm_ref = false; arm_ref_bind = None;
+     arm_types = [||]; arm_body = l} }
 | "_" "&" "=>" l = braced_block
-  { {arm_tag = None; arm_ref = true; arm_types = [||]; arm_body = l} }
+  { {arm_tag = None; arm_params = None; arm_ref = true; arm_ref_bind = None;
+     arm_types = [||]; arm_body = l} }
+| "_" "&" r = catch_binding "=>" l = braced_block
+  { {arm_tag = None; arm_params = None; arm_ref = true;
+     arm_ref_bind = Some r; arm_types = [||]; arm_body = l} }
 
 legacy_catch_all:
 | "_" "=>" l = braced_block { l }
