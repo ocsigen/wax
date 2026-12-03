@@ -252,6 +252,10 @@
         "named": true
       },
       {
+        "type": "fallthrough_statement",
+        "named": true
+      },
+      {
         "type": "float_literal",
         "named": true
       },
@@ -1841,12 +1845,64 @@
             "named": true
           }
         ]
+      },
+      "result": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "(",
+            "named": false
+          },
+          {
+            "type": ")",
+            "named": false
+          },
+          {
+            "type": ",",
+            "named": false
+          },
+          {
+            "type": "_value_type",
+            "named": true
+          }
+        ]
+      },
+      "type": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "(",
+            "named": false
+          },
+          {
+            "type": ")",
+            "named": false
+          },
+          {
+            "type": ",",
+            "named": false
+          },
+          {
+            "type": "->",
+            "named": false
+          },
+          {
+            "type": "_value_type",
+            "named": true
+          }
+        ]
       }
     },
     "children": {
       "multiple": true,
       "required": false,
       "types": [
+        {
+          "type": "block_label",
+          "named": true
+        },
         {
           "type": "dispatch_arm",
           "named": true
@@ -2015,6 +2071,11 @@
         }
       ]
     }
+  },
+  {
+    "type": "fallthrough_statement",
+    "named": true,
+    "fields": {}
   },
   {
     "type": "field_initializer",
@@ -2852,6 +2913,10 @@
             "named": false
           },
           {
+            "type": "fallthrough",
+            "named": false
+          },
+          {
             "type": "fn",
             "named": false
           },
@@ -3451,6 +3516,54 @@
           }
         ]
       },
+      "result": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "(",
+            "named": false
+          },
+          {
+            "type": ")",
+            "named": false
+          },
+          {
+            "type": ",",
+            "named": false
+          },
+          {
+            "type": "_value_type",
+            "named": true
+          }
+        ]
+      },
+      "type": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "(",
+            "named": false
+          },
+          {
+            "type": ")",
+            "named": false
+          },
+          {
+            "type": ",",
+            "named": false
+          },
+          {
+            "type": "->",
+            "named": false
+          },
+          {
+            "type": "_value_type",
+            "named": true
+          }
+        ]
+      },
       "value": {
         "multiple": false,
         "required": true,
@@ -3466,6 +3579,10 @@
       "multiple": true,
       "required": false,
       "types": [
+        {
+          "type": "block_label",
+          "named": true
+        },
         {
           "type": "match_arm",
           "named": true
@@ -5369,6 +5486,10 @@
   {
     "type": "escape_sequence",
     "named": true
+  },
+  {
+    "type": "fallthrough",
+    "named": false
   },
   {
     "type": "float_literal",

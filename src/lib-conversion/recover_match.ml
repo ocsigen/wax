@@ -419,6 +419,8 @@ and try_fold ~faithful (i : location instr) (trailing : location instr list) :
                   desc =
                     Match
                       {
+                        label = None;
+                        typ = { params = [||]; results = [||] };
                         scrutinee = rewrite_instr ~faithful scrut;
                         arms;
                         default = no_loc (rewrite_list ~faithful trailing);
@@ -449,6 +451,8 @@ and rewrite_list ~faithful stmts =
                     desc =
                       Match
                         {
+                          label = None;
+                          typ = { params = [||]; results = [||] };
                           scrutinee = rewrite_instr ~faithful scrut;
                           arms =
                             List.map

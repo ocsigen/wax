@@ -263,3 +263,20 @@ let suggest_if_result ctx (cond_end : Lexing.position)
               (Wax_utils.Message.text
                  "This result type is redundant; it is inferred from the \
                   context."))
+
+let suggest_arrow_result ctx (after : Lexing.position) (limit : Lexing.position)
+    =
+  match Option.map blank_comments (source_slice ctx (span after limit)) with
+  | None -> ()
+  | Some rest -> (
+      let n = String.length rest in
+      let rec find_brace i =
+        if i >= n || rest.[i] = '\n' || rest.[i] = '\r' then None
+        else if rest.[i] = '{' then Some i
+        else find_brace (i + 1)
+      in
+      match find_brace 0 with
+      | Some b ->
+          suggest_if_result ctx after
+            { after with pos_cnum = after.pos_cnum + b }
+      | None -> ())

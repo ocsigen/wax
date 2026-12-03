@@ -13,7 +13,6 @@ type t =
   | Cast_always_fails
   | Eager_select
   | Precedence
-  | Arm_fallthrough
   | Loop_runs_once
   | Call_order
   | Bitwise_condition
@@ -45,7 +44,6 @@ let all =
     Cast_always_fails;
     Eager_select;
     Precedence;
-    Arm_fallthrough;
     Loop_runs_once;
     Call_order;
     Bitwise_condition;
@@ -77,7 +75,6 @@ let name = function
   | Cast_always_fails -> "cast-always-fails"
   | Eager_select -> "eager-select"
   | Precedence -> "precedence"
-  | Arm_fallthrough -> "arm-fallthrough"
   | Loop_runs_once -> "loop-runs-once"
   | Call_order -> "call-order"
   | Bitwise_condition -> "bitwise-condition"
@@ -127,9 +124,6 @@ let description = function
       "Operators whose relative precedence is easy to misread are mixed \
        without parentheses (a shift with arithmetic, or a comparison with a \
        bitwise operator)."
-  | Arm_fallthrough ->
-      "An arm of a 'match' or 'try' can finish and run on into the next arm's \
-       code."
   | Loop_runs_once ->
       "A loop that nothing branches back to, so its body runs only once."
   | Call_order ->
@@ -176,11 +170,10 @@ let is_unnecessary = function
       true
   | Unnecessary_mut | Shift_overflow | Constant_trap | Tautological_comparison
   | Constant_condition | Unused_result | Cast_always_fails | Eager_select
-  | Precedence | Arm_fallthrough | Loop_runs_once | Call_order
-  | Bitwise_condition | Upcast | Nullable_access | Redundant_operation
-  | Truncated_coverage | Naming_conflict | Reserved_word_rename | Generated_name
-  | Compound_assignment | Field_punning | Redundant_annotation
-  | Confusable_unicode ->
+  | Precedence | Loop_runs_once | Call_order | Bitwise_condition | Upcast
+  | Nullable_access | Redundant_operation | Truncated_coverage | Naming_conflict
+  | Reserved_word_rename | Generated_name | Compound_assignment | Field_punning
+  | Redundant_annotation | Confusable_unicode ->
       false
 
 (* Group name -> members. The special group "all" is handled separately by
@@ -199,7 +192,6 @@ let group_table =
         Cast_always_fails;
         Eager_select;
         Precedence;
-        Arm_fallthrough;
         Loop_runs_once;
         Call_order;
         Bitwise_condition;
@@ -236,8 +228,8 @@ let default_policy = function
   | Unused_local | Unused_field | Unused_import | Unused_label | Unnecessary_mut
   | Shift_overflow | Constant_trap | Tautological_comparison
   | Constant_condition | Unused_result | Dead_code | Cast_always_fails
-  | Eager_select | Precedence | Arm_fallthrough | Loop_runs_once | Call_order
-  | Upcast | Truncated_coverage | Confusable_unicode ->
+  | Eager_select | Precedence | Loop_runs_once | Call_order | Upcast
+  | Truncated_coverage | Confusable_unicode ->
       Displayed
 
 let resolve (policy : policy) w = policy w

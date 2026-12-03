@@ -6,7 +6,7 @@ pending in the enclosing sequence. The rejection is a single clear diagnostic
 
   $ cat > match-scrut.wax <<'WAX'
   > type t = { x: i32 };
-  > fn f(a: &any) { a; match _ { p: &t => {} _ => {} } }
+  > fn f(a: &any) { a; match _ { p: &t => { fallthrough; } _ => {} } }
   > WAX
 
   $ wax check match-scrut.wax 2>&1 | grep -A1 "cannot be used"
@@ -34,13 +34,13 @@ A scrutinee that is a real value (rather than a hole) is of course fine:
 
   $ cat > scrut-ok.wax <<'WAX'
   > type t = { x: i32 };
-  > fn f(a: &any) { match a { p: &t => {} _ => {} } }
+  > fn f(a: &any) { match a { p: &t => { fallthrough; } _ => {} } }
   > WAX
 
   $ wax check scrut-ok.wax
   Warning [unused-local]: The local variable 'p' is never used.
    ──➤  scrut-ok.wax:2:27
   1 │ type t = { x: i32 };
-  2 │ fn f(a: &any) { match a { p: &t => {} _ => {} } }
+  2 │ fn f(a: &any) { match a { p: &t => { fallthrough; } _ => {} } }
     ·                           ^
   3 │ 

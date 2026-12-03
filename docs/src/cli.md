@@ -220,12 +220,6 @@ server](#language-server)).
           Shown by default. Wax-only: WAT/Wasm have no infix precedence. Carries
           a quick-fix `edit` that wraps the tighter-binding sub-expression in
           parentheses.
-        - `arm-fallthrough` (group `correctness`): an arm of a `match` or `try`
-          that can finish, and so runs on into the code of the next arm. Only
-          reported when that is certain from the arm's shape, and, for a
-          `try`, when the next arm takes no payload: passing a payload on to
-          the next arm is the intended use. An empty arm is how two cases share
-          a body and is not reported. Shown by default. Wax-only.
         - `loop-runs-once` (group `correctness`): a `loop` that nothing branches
           back to, so its body runs only once. Reported in place of
           `unused-label` for a labelled loop; a label starting with `_` silences
@@ -314,7 +308,7 @@ server](#language-server)).
       when converting a Wasm module to Wax.
     - Almost all of these lints apply to WebAssembly text/binary input as well
       as Wax: the Wasm validator runs the same checks, so `wax check foo.wat`
-      reports them. (The exceptions are `precedence`, `arm-fallthrough`,
+      reports them. (The exceptions are `precedence`,
       `call-order`, `bitwise-condition` and `upcast`, which are about Wax
       syntax and so Wax-only, and `eager-select`, whose Wasm side covers only
       a folded `select`.) On Wasm input `unused-result` covers discarding a constant or

@@ -96,7 +96,7 @@ labels of a `dispatch` in its body, or the two collide on a shared `'loop` name
   > fn f(x: i32) {
   >     while x != 0 {
   >         dispatch x ['loop, else 'done] {
-  >             'done: { }
+  >             'done: { fallthrough; }
   >             'loop: { }
   >         }
   >     }

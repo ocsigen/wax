@@ -38,6 +38,7 @@ let reserved_words =
     "do";
     "elem";
     "else";
+    "fallthrough";
     "fn";
     "describes";
     "descriptor";

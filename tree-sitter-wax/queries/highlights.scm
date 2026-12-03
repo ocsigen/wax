@@ -16,6 +16,8 @@
   "return" "become" "try" "try_legacy" "catch"
 ] @keyword.control
 
+(fallthrough_statement) @keyword.control
+
 [
   "br" "br_if" "br_table"
   "br_on_null" "br_on_non_null" "br_on_cast" "br_on_cast_fail"

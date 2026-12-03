@@ -76,7 +76,7 @@ let map_instr f instr =
                   arms;
             }
       | ( Unreachable | Nop | Hole | Null | Get _ | Path _ | Char _ | String _
-        | Int _ | Float _ | StructDefault _ ) as x ->
+        | Int _ | Float _ | StructDefault _ | Fallthrough ) as x ->
           x
       | Set (idx, op, v) -> Set (idx, op, go v)
       | Tee (idx, v) -> Tee (idx, go v)
@@ -109,9 +109,11 @@ let map_instr f instr =
       | Br_if (label, v) -> Br_if (label, go v)
       | On (i, h) -> On (go i, h)
       | Br_table (labels, v) -> Br_table (labels, go v)
-      | Dispatch { index; cases; default; arms } ->
+      | Dispatch { label; typ; index; cases; default; arms } ->
           Dispatch
             {
+              label;
+              typ;
               index = go index;
               cases;
               default;
@@ -121,9 +123,11 @@ let map_instr f instr =
                     (l, { body with Annot.desc = List.map go body.Annot.desc }))
                   arms;
             }
-      | Match { scrutinee; arms; default } ->
+      | Match { label; typ; scrutinee; arms; default } ->
           Match
             {
+              label;
+              typ;
               scrutinee = go scrutinee;
               arms =
                 List.map
@@ -263,7 +267,7 @@ let map_desc ~instr ~block (desc : 'i instr_desc) : 'i instr_desc =
       in
       if b' == b && arms' == arms then desc
       else TryCatch { label; typ; block = b'; arms = arms' }
-  | Dispatch { index; cases; default; arms } ->
+  | Dispatch { label; typ; index; cases; default; arms } ->
       let i = instr index in
       let arms' =
         smart_map
@@ -273,8 +277,8 @@ let map_desc ~instr ~block (desc : 'i instr_desc) : 'i instr_desc =
           arms
       in
       if i == index && arms' == arms then desc
-      else Dispatch { index = i; cases; default; arms = arms' }
-  | Match { scrutinee; arms; default } ->
+      else Dispatch { label; typ; index = i; cases; default; arms = arms' }
+  | Match { label; typ; scrutinee; arms; default } ->
       let s = instr scrutinee in
       let arms' =
         smart_map
@@ -285,7 +289,7 @@ let map_desc ~instr ~block (desc : 'i instr_desc) : 'i instr_desc =
       in
       let d = smart_block block default in
       if s == scrutinee && arms' == arms && d == default then desc
-      else Match { scrutinee = s; arms = arms'; default = d }
+      else Match { label; typ; scrutinee = s; arms = arms'; default = d }
   | If_annotation { cond; then_body; else_body } ->
       let tb = smart_block block then_body
       and eb = smart_block_opt block else_body in
@@ -444,7 +448,7 @@ let map_desc ~instr ~block (desc : 'i instr_desc) : 'i instr_desc =
       let c' = instr cond and t' = instr t and e' = instr e in
       if c' == cond && t' == t && e' == e then desc else Select (c', t', e')
   | ( Unreachable | Nop | Hole | Null | Get _ | Path _ | Char _ | String _
-    | Int _ | Float _ | StructDefault _ ) as leaf ->
+    | Int _ | Float _ | StructDefault _ | Fallthrough ) as leaf ->
       leaf
 
 (* The instructions immediately nested within [i] (its operands and block
@@ -468,7 +472,7 @@ let sub_instrs (i : _ Ast.instr) =
   | Sequence l | ArrayFixed (_, l) -> l
   | Dispatch { index; arms; _ } ->
       index :: List.concat_map (fun (_, b) -> b.Annot.desc) arms
-  | Match { scrutinee; arms; default } ->
+  | Match { scrutinee; arms; default; _ } ->
       (scrutinee :: List.concat_map (fun (_, b) -> b.Annot.desc) arms)
       @ default.desc
   | ContBind (_, _, l)
@@ -515,12 +519,87 @@ let sub_instrs (i : _ Ast.instr) =
       [ i ]
   | Let (_, o) | Br (_, o) | Return o -> Option.to_list o
   | Unreachable | Nop | Hole | Null | Get _ | Path _ | Char _ | String _ | Int _
-  | Float _ | StructDefault _ ->
+  | Float _ | StructDefault _ | Fallthrough ->
       []
 
 let rec iter_instr f (i : _ instr) =
   f i;
   List.iter (iter_instr f) (sub_instrs i)
+
+(* Whether a statement list, as written, can reach its end. Decided from the
+   code alone, from its last statement, and conservative: [false] only when
+   that statement certainly does not complete — a branch, [return], [become],
+   [throw], [throw_ref], [unreachable], or an unlabelled [if]/[else], [do],
+   [match], [dispatch] or [try] none of whose exits is reachable by the same
+   test. A labelled construct may be left by a branch to its label, so it is
+   taken to reach its end. The compiler, which puts a branch to the exit block
+   at the end of every arm that reaches its end, and the decompiler, which
+   removes it, must agree, so both use this test. *)
+let rec reaches_end (l : _ instr list) =
+  match List.rev l with [] -> true | last :: _ -> statement_reaches_end last
+
+and statement_reaches_end (i : _ instr) =
+  match i.desc with
+  | Unreachable | Br _ | Br_table _ | Return _ | TailCall _ | Throw _
+  | ThrowRef _ ->
+      false
+  | If { label = None; if_block; else_block = Some else_block; _ } ->
+      reaches_end if_block.desc || reaches_end else_block.desc
+  | Block { label = None; block; _ } -> reaches_end block.desc
+  | Match { label = None; arms; default; _ } ->
+      arms_reach_end
+        (List.map (fun (_, b) -> b.Annot.desc) arms @ [ default.desc ])
+  | Dispatch { label = None; arms; _ } ->
+      arms_reach_end (List.map (fun (_, b) -> b.Annot.desc) arms)
+  | TryCatch { label = None; block; arms; _ } ->
+      reaches_end block.desc
+      || arms_reach_end (List.map (fun a -> a.arm_body.desc) arms)
+  | _ -> true
+
+(* Whether one of the arms [bodies] of a construct leaves it by reaching its
+   end: an arm other than the last one that does not end in [fallthrough;], or
+   the last one. *)
+and arms_reach_end bodies =
+  match bodies with
+  | [] -> false
+  | [ last ] -> reaches_end last
+  | body :: rest -> arm_exits body || arms_reach_end rest
+
+(* Whether an arm, other than the last one, ends in [fallthrough;]. *)
+and ends_in_fallthrough (body : _ instr list) =
+  match List.rev body with { desc = Fallthrough; _ } :: _ -> true | _ -> false
+
+(* Whether an arm, other than the last one, leaves its construct when it
+   reaches its end, and so is lowered with a branch to the exit block. *)
+and arm_exits body = (not (ends_in_fallthrough body)) && reaches_end body
+
+let strip_fallthrough (body : _ instr list) =
+  if ends_in_fallthrough body then List.rev (List.tl (List.rev body)) else body
+
+(* Whether a [match] or [dispatch] needs an exit block around its nested
+   blocks: when it has a label or a result type, or when one of its arms other
+   than the last one ([bodies]) exits. *)
+let needs_exit_block ~(label : label option) ~(typ : functype) bodies =
+  Option.is_some label || typ.results <> [||] || List.exists arm_exits bodies
+
+(* The statements an arm other than the last one lowers to: its body without
+   the [fallthrough;] marker, or, when the arm exits and there is an exit
+   block, [exit body] (by default the body followed by a branch to the exit
+   block, which carries the values the arm leaves on the stack). *)
+let arm_statements ~mk ~join ~exit (body : (_ instr list, location) annotated) =
+  match join with
+  | Some (j, _) when arm_exits body.desc -> (
+      match exit with
+      | Some f -> f body
+      | None -> body.desc @ [ mk (Br (j, None)) ])
+  | _ -> strip_fallthrough body.desc
+
+(* The exit block [join] around [contents], when there is one. *)
+let wrap_exit_block ~mk ~join contents =
+  match join with
+  | None -> contents
+  | Some (j, typ) ->
+      [ mk (Block { label = Some j; typ; block = no_loc contents }) ]
 
 (* Lower a [dispatch] to the conventional dense-switch shape: one nested void
    block per case, the [br_table] in the innermost block, and each case body
@@ -536,7 +615,7 @@ let rec iter_instr f (i : _ instr) =
    This is the exact inverse of {!Recover_dispatch}, so a recovered dispatch
    re-lowers to the original blocks byte-for-byte. Every synthesised block and
    the [br_table] carry [block_info]; the index and case bodies keep their own. *)
-let lower_dispatch ~block_info ~index ~cases ~default ~arms =
+let lower_dispatch ?exit ~block_info ~join ~index ~cases ~default ~arms () =
   let mk desc : _ instr =
     { desc; info = block_info; hints = Wax_wasm.Hints.none; expected = Unset }
   in
@@ -552,13 +631,15 @@ let lower_dispatch ~block_info ~index ~cases ~default ~arms =
              {
                label = Some c;
                typ = void;
-               block = no_loc (build rest :: next_body.Annot.desc);
+               block =
+                 no_loc (build rest :: arm_statements ~mk ~join ~exit next_body);
              })
     | [] -> br
   in
-  match List.rev arms with
-  | [] -> [ br ]
-  | (_, outer_body) :: _ as rev_arms -> build rev_arms :: outer_body.desc
+  wrap_exit_block ~mk ~join
+    (match List.rev arms with
+    | [] -> [ br ]
+    | (_, outer_body) :: _ as rev_arms -> build rev_arms :: outer_body.desc)
 
 (* Label of the [loop] a label-less [while]/[do]-[while] lowers to during type
    checking. The [#] is not a Wax identifier character, so it can never clash
@@ -581,9 +662,28 @@ let synthetic_loop_label = "#loop"
    try's own label when it has one. This is the exact inverse of
    {!Recover_trycatch} and is used by Wax-to-Wasm conversion (type checking
    types the structured node directly). *)
-let lower_trycatch ~arm_info ~block_info ~join ~arm_labels ~typ ~block ~arms =
+let lower_trycatch ~exit ~arm_info ~block_info ~join ~arm_labels ~typ ~block
+    ~arms =
   let mk desc : _ instr =
     { desc; info = block_info; hints = Wax_wasm.Hints.none; expected = Unset }
+  in
+  (* Each arm but the last one ends in a branch to the join if it exits. *)
+  let arms =
+    let rec go = function
+      | ([] | [ _ ]) as l -> l
+      | arm :: rest ->
+          {
+            arm with
+            arm_body =
+              {
+                arm.arm_body with
+                desc =
+                  arm_statements ~mk ~join:(Some (join, typ)) ~exit arm.arm_body;
+              };
+          }
+          :: go rest
+    in
+    go arms
   in
   let catches =
     List.map2
@@ -734,8 +834,8 @@ let lower_while ~block_info ~fresh_loop ~label ~cond ~step ~block =
    [labels] supplies [n+1] fresh block labels: one per arm (in order) then the
    [escape] label. This is the exact inverse of {!Recover_match}: a recovered
    match re-lowers to the original blocks. *)
-let lower_match ~arm_info ~block_info ~labels ~scrutinee ~arms
-    ~(default : (_ instr list, location) Ast.annotated) =
+let lower_match ?exit ~arm_info ~block_info ~join ~labels ~scrutinee ~arms
+    ~(default : (_ instr list, location) Ast.annotated) () =
   let mk desc : _ instr =
     { desc; info = block_info; hints = Wax_wasm.Hints.none; expected = Unset }
   in
@@ -759,6 +859,8 @@ let lower_match ~arm_info ~block_info ~labels ~scrutinee ~arms
     | MatchCast (None, _) -> mk (Let ([ (None, None) ], Some blk)) :: body
     | MatchNull -> blk :: body
   in
+  wrap_exit_block ~mk ~join
+  @@
   match arms with
   | [] -> default.desc
   | (p0, b0) :: rest_arms ->
@@ -802,7 +904,10 @@ let lower_match ~arm_info ~block_info ~labels ~scrutinee ~arms
                  {
                    label = Some escape;
                    typ = void;
-                   block = no_loc (consume prev_block prev_pat prev_body.desc);
+                   block =
+                     no_loc
+                       (consume prev_block prev_pat
+                          (arm_statements ~mk ~join ~exit prev_body));
                  })
             :: default.desc
         | lbl :: labels', (pat, body) :: arms' ->
@@ -812,7 +917,10 @@ let lower_match ~arm_info ~block_info ~labels ~scrutinee ~arms
                    {
                      label = Some lbl;
                      typ = res pat;
-                     block = no_loc (consume prev_block prev_pat prev_body.desc);
+                     block =
+                       no_loc
+                         (consume prev_block prev_pat
+                            (arm_statements ~mk ~join ~exit prev_body));
                    })
             in
             wrap blk pat body labels' arms'

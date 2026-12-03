@@ -31,18 +31,56 @@ val iter_instr : ('info Ast.instr -> unit) -> 'info Ast.instr -> unit
     nested within it. Unlike {!map_instr}, [f] receives the whole node (so it
     can inspect the [desc]), not just the info field. *)
 
+val reaches_end : 'info Ast.instr list -> bool
+(** [reaches_end l] is whether the statement list [l] can reach its end, judged
+    from its last statement as written: [false] only when that statement
+    certainly does not complete (a branch, [return], [become], [throw],
+    [throw_ref], [unreachable], or an unlabelled [if]/[else], [do], [match],
+    [dispatch] or [try] none of whose exits is reachable by the same test). The
+    compiler and the decompiler both decide with it whether an arm gets a branch
+    to its construct's exit block, so that a round trip gives back the same
+    code. *)
+
+val ends_in_fallthrough : 'info Ast.instr list -> bool
+(** Whether an arm body ends in [fallthrough;]. *)
+
+val arm_exits : 'info Ast.instr list -> bool
+(** [arm_exits body] is whether an arm other than the last one leaves its
+    construct when it reaches its end: it does not end in [fallthrough;] and
+    {!reaches_end} holds. *)
+
+val strip_fallthrough : 'info Ast.instr list -> 'info Ast.instr list
+(** An arm body without its trailing [fallthrough;], if any. *)
+
+val needs_exit_block :
+  label:Ast.label option ->
+  typ:Ast.functype ->
+  'info Ast.instr list list ->
+  bool
+(** [needs_exit_block ~label ~typ bodies] is whether a [match] or [dispatch] is
+    lowered with an exit block around its nested blocks: when it has a label or
+    a result type, or when one of its arms other than the last one ([bodies])
+    exits ({!arm_exits}). *)
+
 val lower_dispatch :
+  ?exit:
+    (('info Ast.instr list, Ast.location) Ast.annotated -> 'info Ast.instr list) ->
   block_info:'info ->
+  join:(Ast.label * Ast.functype) option ->
   index:'info Ast.instr ->
   cases:Ast.label list ->
   default:Ast.label ->
   arms:(Ast.label * ('info Ast.instr list, Ast.location) Ast.annotated) list ->
+  unit ->
   'info Ast.instr list
 (** [lower_dispatch] desugars a [dispatch] to its
     nested-block-around-a-[br_table] form: a list of the outermost case block
-    followed by the first arm's trailing body (see the implementation). It is
-    the inverse of {!Recover_dispatch} and is used by both type checking and
-    Wax-to-Wasm conversion. *)
+    followed by the last arm's trailing body (see the implementation), inside
+    the exit block [join] when there is one. An arm other than the last one that
+    exits ({!arm_exits}) is lowered by [exit] (by default, its body followed by
+    a branch to [join]); the others lose their [fallthrough;]. It is the inverse
+    of {!Recover_dispatch} and is used by both type checking and Wax-to-Wasm
+    conversion. *)
 
 val synthetic_loop_label : string
 (** Placeholder loop label used only in the discarded type-check lowering (the
@@ -73,14 +111,18 @@ val logical_shape :
     [{ b }]). *)
 
 val lower_match :
+  ?exit:
+    (('info Ast.instr list, Ast.location) Ast.annotated -> 'info Ast.instr list) ->
   arm_info:(Ast.location -> 'info) option ->
   block_info:'info ->
+  join:(Ast.label * Ast.functype) option ->
   labels:Ast.label list ->
   scrutinee:'info Ast.instr ->
   arms:
     (Ast.match_pattern * ('info Ast.instr list, Ast.location) Ast.annotated)
     list ->
   default:('info Ast.instr list, Ast.location) Ast.annotated ->
+  unit ->
   'info Ast.instr list
 (** [lower_match] desugars a [match] to a nested type-test ladder: the scrutinee
     is evaluated once and threaded through a [br_on_cast]/[br_on_null] chain in
@@ -89,13 +131,17 @@ val lower_match :
     void [escape] block past all the bodies. [labels] supplies [n+1] fresh block
     labels — one per arm in order, then the escape label. It is the inverse of
     {!Recover_match} and is used by both type checking and Wax-to-Wasm
-    conversion.
+    conversion. When there is an exit block [join], it wraps the whole ladder
+    and the default, and the arms are lowered as for {!lower_dispatch}.
 
     [arm_info], when given, makes the block that ends after an arm's body carry
     that arm's location (through [arm_info]) instead of [block_info], so the
     typer reports a value that arm leaves or lacks at the arm. *)
 
 val lower_trycatch :
+  exit:
+    (('info Ast.instr list, Ast.location) Ast.annotated -> 'info Ast.instr list)
+    option ->
   arm_info:(Ast.location -> 'info) option ->
   block_info:'info ->
   join:Ast.label ->
@@ -107,11 +153,12 @@ val lower_trycatch :
 (** [lower_trycatch] desugars a structured [try] to [try_table] plus a block
     ladder: one block per arm (the first innermost, its result type the arm's
     entry stack) inside the [join] block, the [try_table] innermost with one
-    catch clause per arm, arm bodies as trailing code (fall-through order), and
-    the body's completion escaping with a [br] to [join] carrying the try's
-    value. [arm_labels] supplies one fresh label per arm; [join] is the try's
-    own label when it has one. It is the exact inverse of {!Recover_trycatch}
-    and is used by Wax-to-Wasm conversion.
+    catch clause per arm, arm bodies as trailing code, each arm but the last one
+    that exits ({!arm_exits}) ending in a [br] to [join] (or lowered by [exit],
+    as for {!lower_dispatch}), and the body's completion escaping with a [br] to
+    [join] carrying the try's value. [arm_labels] supplies one fresh label per
+    arm; [join] is the try's own label when it has one. It is the exact inverse
+    of {!Recover_trycatch} and is used by Wax-to-Wasm conversion.
 
     [arm_info], when given, makes the block that ends after an arm's body carry
     that arm's location (through [arm_info]) instead of [block_info], so the

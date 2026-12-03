@@ -87,7 +87,7 @@ let rec occurs name i =
   | Dispatch { index; arms; _ } ->
       occurs name index
       || List.exists (fun (_, b) -> occurs_list name b.Annot.desc) arms
-  | Match { scrutinee; arms; default } ->
+  | Match { scrutinee; arms; default; _ } ->
       occurs name scrutinee
       || List.exists (fun (_, b) -> occurs_list name b.Annot.desc) arms
       || occurs_list name default.desc
@@ -100,7 +100,7 @@ let rec occurs name i =
       | Some b -> occurs_list name b.desc
       | None -> false)
   | Path _ | Unreachable | Nop | Hole | Null | Char _ | String _ | Int _
-  | Float _ | StructDefault _ ->
+  | Float _ | StructDefault _ | Fallthrough ->
       false
 
 and occurs_list name l =
@@ -255,7 +255,7 @@ let rec first_access name i =
         (List.fold_left
            (fun acc (_, b) -> agree acc (first_access_list name b.Annot.desc))
            None arms)
-  | Match { scrutinee; arms; default } ->
+  | Match { scrutinee; arms; default; _ } ->
       (* The scrutinee is evaluated first; the arms and default are the
          (mutually exclusive) runtime-dependent alternatives, so commit only
          when they agree. *)
@@ -274,7 +274,7 @@ let rec first_access name i =
         | Some b -> first_access_list name b.desc
         | None -> None)
   | Path _ | Unreachable | Nop | Hole | Null | Char _ | String _ | Int _
-  | Float _ | StructDefault _ ->
+  | Float _ | StructDefault _ | Fallthrough ->
       None
 
 and first_access_list name l =

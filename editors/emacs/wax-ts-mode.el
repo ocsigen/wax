@@ -82,7 +82,8 @@ operations are method calls and `T::' constructors, not keywords, and
      [,@wax-ts-mode--modifiers] @font-lock-keyword-face
      ["as" "is"] @font-lock-keyword-face
      ;; `switch' is a plain identifier everywhere but an `on' clause.
-     (on_clause "switch" @font-lock-keyword-face))
+     (on_clause "switch" @font-lock-keyword-face)
+     (fallthrough_statement) @font-lock-keyword-face)
 
    :language 'wax
    :feature 'constant

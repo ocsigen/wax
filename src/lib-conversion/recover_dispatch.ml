@@ -90,6 +90,8 @@ and try_fold (i : location instr) (trailing : location instr list) :
                     desc =
                       Dispatch
                         {
+                          label = None;
+                          typ = { params = [||]; results = [||] };
                           index = rewrite_instr index;
                           cases;
                           default;
