@@ -326,6 +326,12 @@ x %s y      // Remainder signed
 x %u y      // Remainder unsigned
 ```
 
+The `s`/`u` suffixes are part of the operator token and are lexed greedily
+(here, for `>>s`/`>>u`, and for the signed/unsigned comparisons below). Put a
+space after a bare `/`, `<`, `<=`, `>`, or `>=` when the right operand starts
+with `s` or `u`: `x / scale` and `x < sum` parse as intended, whereas
+`x /scale` and `x <sum` lex as `x /s cale` and `x <s um`.
+
 ### Bitwise
 
 ```wax
