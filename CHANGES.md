@@ -15,7 +15,7 @@ grammar keeps none, and both are versioned independently of the toolchain.
   `a.shuffle_i8x16(b, lanes: [0, 16, 1, 17, …])`, instead of
   `a.shuffle_i8x16(0, 16, …, b)`.
 - A `dispatch` or `br_table` bracket can be keyed,
-  `[TAG_A => 'a, 3 => 'b, else 'other]`: each entry names the index it maps,
+  `[TAG_A -> 'a, 3 -> 'b, else 'other]`: each entry names the index it maps,
   as an integer literal or a `const` `i32` global, so renumbering a constant
   can no longer silently send an index to the wrong case. Indices no key names
   go to the `else` label. Two keys with the same value, a key that is not a

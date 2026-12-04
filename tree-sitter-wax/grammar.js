@@ -746,7 +746,7 @@ module.exports = grammar({
       'dispatch',
       field('index', $._expression),
       '[',
-      // Positional (`'a, 'b,`) or keyed (`0 => 'a, K => 'b,`); they do not mix.
+      // Positional (`'a, 'b,`) or keyed (`0 -> 'a, K -> 'b,`); they do not mix.
       optional(choice(
         repeat1(seq($.label, ',')),
         repeat1(seq($.dispatch_key, ',')),
@@ -761,7 +761,7 @@ module.exports = grammar({
 
     dispatch_key: $ => seq(
       field('key', choice($.integer_literal, $.identifier)),
-      '=>',
+      '->',
       field('label', $.label),
     ),
 

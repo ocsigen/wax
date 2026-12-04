@@ -9,8 +9,8 @@ const B = 1 + 1;
 #[export = "f"]
 fn f(x: i32, n: i32) {
     dispatch x [
-        counter => 'a, wide => 'a, base => 'a, derived => 'a, n => 'a,
-        nope => 'a, 70000 => 'a, minus => 'a, A => 'a, B => 'b, else 'b
+        counter -> 'a, wide -> 'a, base -> 'a, derived -> 'a, n -> 'a,
+        nope -> 'a, 70000 -> 'a, minus -> 'a, A -> 'a, B -> 'b, else 'b
     ] {
         'a: {}
         'b: {}

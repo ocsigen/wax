@@ -280,7 +280,7 @@ const SHAPE_TRIANGLE = 3;
 
 #[export = "corners"]
 fn corners(shape: i32) -> i32 {
-    dispatch shape [SHAPE_CIRCLE => 'circle, SHAPE_SQUARE => 'square, SHAPE_TRIANGLE => 'triangle, else 'unknown] {
+    dispatch shape [SHAPE_CIRCLE -> 'circle, SHAPE_SQUARE -> 'square, SHAPE_TRIANGLE -> 'triangle, else 'unknown] {
         'circle:   { return 0; }
         'square:   { return 4; }
         'triangle: { return 3; }

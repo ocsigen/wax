@@ -848,7 +848,7 @@ br_table ['a, 'b, else 'default] i;   // branch to the i-th label, else 'default
 
 The labels in a `br_table` are separated by commas, and the mandatory final
 `else` gives the fallback for an out-of-range index. The bracket can also be
-keyed, `br_table [0 => 'a, K => 'b, else 'default] i;`, as for a
+keyed, `br_table [0 -> 'a, K -> 'b, else 'default] i;`, as for a
 [`dispatch`](#dispatch). A branch also carries any values its target
 expects: a `do i32` target receives an `i32`, and so on. The value follows the
 label, `br 'l v;`, and several values go in parentheses, `br 'l (a, b);`. For
@@ -993,7 +993,7 @@ const TAG_BOOL = 1;
 const TAG_NUMBER = TAG_BOOL + 1;
 
 fn size(kind: i32) -> i32 {
-    dispatch kind [TAG_STRING => 'string, TAG_BOOL => 'bool, TAG_NUMBER => 'number, else 'bad] {
+    dispatch kind [TAG_STRING -> 'string, TAG_BOOL -> 'bool, TAG_NUMBER -> 'number, else 'bad] {
         'string: { return 8; }
         'bool:   { return 1; }
         'number: { return 4; }
@@ -1015,7 +1015,7 @@ the same in every configuration, or when the conditionals are resolved with
 
 The keys are not in the binary, so decompiling cannot give them back. It still
 writes a table keyed by integer literals when most of its entries go to the
-default, as `[0 => 'a, 7 => 'b, else 'd]` reads better than six `'d` in a row.
+default, as `[0 -> 'a, 7 -> 'b, else 'd]` reads better than six `'d` in a row.
 It keeps the positional form when the last entry goes to the default, since the
 keyed form would leave that entry out and so shorten the table.
 

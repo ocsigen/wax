@@ -8,7 +8,7 @@
 
 #[export = "f"]
 fn f(x: i32) -> i32 {
-    dispatch x [TAG_A => 'a, TAG_B => 'b, else 'c] {
+    dispatch x [TAG_A -> 'a, TAG_B -> 'b, else 'c] {
         'a: { return 1; }
         'b: { return 2; }
         'c: { return 3; }

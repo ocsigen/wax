@@ -2,12 +2,12 @@ const K = 1;
 #[export = "f"]
 fn f(x: i32) -> i32 {
     #[if(wasi)] {
-        dispatch x [K => 'a, else 'b] {
+        dispatch x [K -> 'a, else 'b] {
             'a: { return 1; }
             'b: { return 2; }
         }
     } #[else] {
-        dispatch x [0 => 'a, else 'b] {
+        dispatch x [0 -> 'a, else 'b] {
             'a: { return 3; }
             'b: { return 4; }
         }

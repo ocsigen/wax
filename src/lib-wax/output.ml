@@ -836,7 +836,7 @@ let label_seq pp ?keys cases default =
           space pp ())
         cases
   | Some keys ->
-      (* A keyed entry, [k => 'l,], is kept on one line. *)
+      (* A keyed entry, [k -> 'l,], is kept on one line. *)
       List.iter
         (fun ((k : Ast.dispatch_key), (l : Ast.ident)) ->
           hbox pp (fun () ->
@@ -844,7 +844,7 @@ let label_seq pp ?keys cases default =
               | Key_int n -> constant pp n.desc
               | Key_global x -> identifier pp x.desc);
               space pp ();
-              punctuation pp "=>";
+              punctuation pp "->";
               space pp ();
               identifier pp "'";
               identifier pp l.desc;

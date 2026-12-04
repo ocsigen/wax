@@ -730,16 +730,16 @@ case_labels:
   { let ls, d = rest in (x :: ls, d) }
 
 (* A [dispatch] or [br_table] bracket: positional, or keyed,
-   [[0 => 'a, TAG => 'b, else 'd]], each entry naming the index it maps. The
+   [[0 -> 'a, TAG -> 'b, else 'd]], each entry naming the index it maps. The
    two forms do not mix. *)
 dispatch_cases:
 | le = case_labels { let cases, d = le in (cases, None, d) }
-| k = dispatch_key "=>" l = label "," rest = keyed_case_labels
+| k = dispatch_key "->" l = label "," rest = keyed_case_labels
   { let ks, d = rest in ([], Some ((k, l) :: ks), d) }
 
 keyed_case_labels:
 | ELSE d = label { ([], d) }
-| k = dispatch_key "=>" l = label "," rest = keyed_case_labels
+| k = dispatch_key "->" l = label "," rest = keyed_case_labels
   { let ks, d = rest in ((k, l) :: ks, d) }
 
 dispatch_key:

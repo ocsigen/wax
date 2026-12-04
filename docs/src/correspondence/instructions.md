@@ -165,7 +165,7 @@ operator with `x` as its *left* operand) and reconstructs the compound form
 | `if (result i32) a (then (i32.const 1)) (else b)` | <code>a &#124;&#124; b</code> |
 | `br $l` | `br 'l` |
 | `br_if $l` | `br_if 'l cond`, or `br_if 'l (val, cond)` with a value |
-| `br_table $l* $ld` | `br_table ['l1, 'l2, else 'ld] val` or `br_table [0 => 'l1, 5 => 'l2, else 'ld] val` |
+| `br_table $l* $ld` | `br_table ['l1, 'l2, else 'ld] val` or `br_table [0 -> 'l1, 5 -> 'l2, else 'ld] val` |
 | `br_on_null $l` | `br_on_null 'l val` |
 | `br_on_non_null $l` | `br_on_non_null 'l val` |
 | `br_on_cast $l $t1 $t2` | `br_on_cast 'l t2 val` |
@@ -293,7 +293,7 @@ and [`match`](../language.md#match).
 `dispatch` is a jump table. It lowers to one nested block per case with a
 `br_table` in the innermost block and the case bodies (which fall through) after
 their blocks; a `br_table` matching that dense void-switch shape decompiles back
-to `dispatch`. A keyed bracket, `[0 => 'zero, K => 'one, else 'big]`, lowers to
+to `dispatch`. A keyed bracket, `[0 -> 'zero, K -> 'one, else 'big]`, lowers to
 the same `br_table`, whose entries the compiler works out from the keys' values.
 Decompiling writes a table keyed by integer literals when most of its entries go
 to the default and the last one does not, and positional otherwise:
