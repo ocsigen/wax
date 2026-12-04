@@ -32,7 +32,7 @@ Formatting keeps the keys as written:
   #[export = "kind"]
   fn kind(t: i32) -> i32 {
       dispatch t [
-          TAG_STRING => 'string, TAG_BOOL => 'bool, TAG_NUMBER => 'number, 0x5 => 'number, else 'bad
+          TAG_STRING -> 'string, TAG_BOOL -> 'bool, TAG_NUMBER -> 'number, 0x5 -> 'number, else 'bad
       ] {
           'string: {
               return 10;
@@ -82,9 +82,9 @@ A key must be a constant, at most 65535, and different from the other keys:
     ──➤  errors.wax:12:9
   10 │ fn f(x: i32, n: i32) {
   11 │     dispatch x [
-  12 │         counter => 'a, wide => 'a, base => 'a, derived => 'a, n => 'a,
+  12 │         counter -> 'a, wide -> 'a, base -> 'a, derived -> 'a, n -> 'a,
      ·         ^^^^^^^
-  13 │         nope => 'a, 70000 => 'a, minus => 'a, A => 'a, B => 'b, else 'b
+  13 │         nope -> 'a, 70000 -> 'a, minus -> 'a, A -> 'a, B -> 'b, else 'b
   14 │     ] {
   Hint:
     A key is an integer literal or a 'const' i32 global defined in this module,
@@ -94,9 +94,9 @@ A key must be a constant, at most 65535, and different from the other keys:
     ──➤  errors.wax:12:24
   10 │ fn f(x: i32, n: i32) {
   11 │     dispatch x [
-  12 │         counter => 'a, wide => 'a, base => 'a, derived => 'a, n => 'a,
+  12 │         counter -> 'a, wide -> 'a, base -> 'a, derived -> 'a, n -> 'a,
      ·                        ^^^^
-  13 │         nope => 'a, 70000 => 'a, minus => 'a, A => 'a, B => 'b, else 'b
+  13 │         nope -> 'a, 70000 -> 'a, minus -> 'a, A -> 'a, B -> 'b, else 'b
   14 │     ] {
   Hint:
     A key is an integer literal or a 'const' i32 global defined in this module,
@@ -108,9 +108,9 @@ A key must be a constant, at most 65535, and different from the other keys:
     ──➤  errors.wax:12:36
   10 │ fn f(x: i32, n: i32) {
   11 │     dispatch x [
-  12 │         counter => 'a, wide => 'a, base => 'a, derived => 'a, n => 'a,
+  12 │         counter -> 'a, wide -> 'a, base -> 'a, derived -> 'a, n -> 'a,
      ·                                    ^^^^
-  13 │         nope => 'a, 70000 => 'a, minus => 'a, A => 'a, B => 'b, else 'b
+  13 │         nope -> 'a, 70000 -> 'a, minus -> 'a, A -> 'a, B -> 'b, else 'b
   14 │     ] {
   Hint:
     A key is an integer literal or a 'const' i32 global defined in this module,
@@ -122,9 +122,9 @@ A key must be a constant, at most 65535, and different from the other keys:
     ──➤  errors.wax:12:48
   10 │ fn f(x: i32, n: i32) {
   11 │     dispatch x [
-  12 │         counter => 'a, wide => 'a, base => 'a, derived => 'a, n => 'a,
+  12 │         counter -> 'a, wide -> 'a, base -> 'a, derived -> 'a, n -> 'a,
      ·                                                ^^^^^^^
-  13 │         nope => 'a, 70000 => 'a, minus => 'a, A => 'a, B => 'b, else 'b
+  13 │         nope -> 'a, 70000 -> 'a, minus -> 'a, A -> 'a, B -> 'b, else 'b
   14 │     ] {
   Hint:
     A key is an integer literal or a 'const' i32 global defined in this module,
@@ -134,9 +134,9 @@ A key must be a constant, at most 65535, and different from the other keys:
     ──➤  errors.wax:12:63
   10 │ fn f(x: i32, n: i32) {
   11 │     dispatch x [
-  12 │         counter => 'a, wide => 'a, base => 'a, derived => 'a, n => 'a,
+  12 │         counter -> 'a, wide -> 'a, base -> 'a, derived -> 'a, n -> 'a,
      ·                                                               ^
-  13 │         nope => 'a, 70000 => 'a, minus => 'a, A => 'a, B => 'b, else 'b
+  13 │         nope -> 'a, 70000 -> 'a, minus -> 'a, A -> 'a, B -> 'b, else 'b
   14 │     ] {
   Hint:
     A key is an integer literal or a 'const' i32 global defined in this module,
@@ -145,16 +145,16 @@ A key must be a constant, at most 65535, and different from the other keys:
   Error: The global 'nope' is not bound.
     ──➤  errors.wax:13:9
   11 │     dispatch x [
-  12 │         counter => 'a, wide => 'a, base => 'a, derived => 'a, n => 'a,
-  13 │         nope => 'a, 70000 => 'a, minus => 'a, A => 'a, B => 'b, else 'b
+  12 │         counter -> 'a, wide -> 'a, base -> 'a, derived -> 'a, n -> 'a,
+  13 │         nope -> 'a, 70000 -> 'a, minus -> 'a, A -> 'a, B -> 'b, else 'b
      ·         ^^^^
   14 │     ] {
   15 │         'a: {}
   Error: This key is 70000, but a key must be between 0 and 65535.
     ──➤  errors.wax:13:21
   11 │     dispatch x [
-  12 │         counter => 'a, wide => 'a, base => 'a, derived => 'a, n => 'a,
-  13 │         nope => 'a, 70000 => 'a, minus => 'a, A => 'a, B => 'b, else 'b
+  12 │         counter -> 'a, wide -> 'a, base -> 'a, derived -> 'a, n -> 'a,
+  13 │         nope -> 'a, 70000 -> 'a, minus -> 'a, A -> 'a, B -> 'b, else 'b
      ·                     ^^^^^
   14 │     ] {
   15 │         'a: {}
@@ -164,8 +164,8 @@ A key must be a constant, at most 65535, and different from the other keys:
   Error: This key is -1, but a key must be between 0 and 65535.
     ──➤  errors.wax:13:34
   11 │     dispatch x [
-  12 │         counter => 'a, wide => 'a, base => 'a, derived => 'a, n => 'a,
-  13 │         nope => 'a, 70000 => 'a, minus => 'a, A => 'a, B => 'b, else 'b
+  12 │         counter -> 'a, wide -> 'a, base -> 'a, derived -> 'a, n -> 'a,
+  13 │         nope -> 'a, 70000 -> 'a, minus -> 'a, A -> 'a, B -> 'b, else 'b
      ·                                  ^^^^^
   14 │     ] {
   15 │         'a: {}
@@ -175,8 +175,8 @@ A key must be a constant, at most 65535, and different from the other keys:
   Error: This key is 2, the value of an earlier key.
     ──➤  errors.wax:13:56
   11 │     dispatch x [
-  12 │         counter => 'a, wide => 'a, base => 'a, derived => 'a, n => 'a,
-  13 │         nope => 'a, 70000 => 'a, minus => 'a, A => 'a, B => 'b, else 'b
+  12 │         counter -> 'a, wide -> 'a, base -> 'a, derived -> 'a, n -> 'a,
+  13 │         nope -> 'a, 70000 -> 'a, minus -> 'a, A -> 'a, B -> 'b, else 'b
      ·                                                        ^
      ·                                               ^ other key here
   14 │     ] {
@@ -187,14 +187,14 @@ Keyed and positional entries do not mix:
 
   $ cat > mixed.wax <<'WAX'
   > fn f(x: i32) {
-  >     dispatch x ['a, 1 => 'b, else 'b] { 'a: {} 'b: {} }
+  >     dispatch x ['a, 1 -> 'b, else 'b] { 'a: {} 'b: {} }
   > }
   > WAX
   $ wax mixed.wax -f wat
   Error: Expecting case labels.
    ──➤  mixed.wax:2:21
   1 │ fn f(x: i32) {
-  2 │     dispatch x ['a, 1 => 'b, else 'b] { 'a: {} 'b: {} }
+  2 │     dispatch x ['a, 1 -> 'b, else 'b] { 'a: {} 'b: {} }
     ·                     ^
   3 │ }
   4 │ 
@@ -218,7 +218,7 @@ single table holds in all of them:
     ──➤  conditional.wax:11:17
    9 │ #[export = "f"]
   10 │ fn f(x: i32) -> i32 {
-  11 │     dispatch x [TAG_A => 'a, TAG_B => 'b, else 'c] {
+  11 │     dispatch x [TAG_A -> 'a, TAG_B -> 'b, else 'c] {
      ·                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   12 │         'a: { return 1; }
   13 │         'b: { return 2; }
@@ -250,7 +250,7 @@ also evaluate for keys:
   > const C = '\x04';
   > #[export = "f"]
   > fn f(x: i32) {
-  >     dispatch x [A => 'a, B => 'b, C => 'c, else 'd] { 'a: {} 'b: {} 'c: {} 'd: {} }
+  >     dispatch x [A -> 'a, B -> 'b, C -> 'c, else 'd] { 'a: {} 'b: {} 'c: {} 'd: {} }
   > }
   > WAX
   $ wax const_forms.wax -f wat | grep br_table
@@ -261,7 +261,7 @@ A 'br_table' bracket can be keyed too:
   $ wax br_table.wax -f wat | grep br_table
         (block $a (br_table $a $d $d $d $b $d (local.get $x)))
   $ wax br_table.wax -f wax | grep br_table
-                  br_table [ 0 => 'a, K => 'b, else 'd ] x;
+                  br_table [ 0 -> 'a, K -> 'b, else 'd ] x;
 
 Labels on invalid or duplicate keys are still checked (and marked used):
 
@@ -271,7 +271,7 @@ Labels on invalid or duplicate keys are still checked (and marked used):
   >     'c: do {
   >         'b: do {
   >             'a: do {
-  >                 br_table [70000 => 'missing, 0 => 'a, 0 => 'b, else 'c] x;
+  >                 br_table [70000 -> 'missing, 0 -> 'a, 0 -> 'b, else 'c] x;
   >             }
   >         }
   >     }
@@ -282,7 +282,7 @@ Labels on invalid or duplicate keys are still checked (and marked used):
    ──➤  bad_key_labels.wax:6:27
   4 │         'b: do {
   5 │             'a: do {
-  6 │                 br_table [70000 => 'missing, 0 => 'a, 0 => 'b, else 'c] x;
+  6 │                 br_table [70000 -> 'missing, 0 -> 'a, 0 -> 'b, else 'c] x;
     ·                           ^^^^^
   7 │             }
   8 │         }
@@ -293,7 +293,7 @@ Labels on invalid or duplicate keys are still checked (and marked used):
    ──➤  bad_key_labels.wax:6:55
   4 │         'b: do {
   5 │             'a: do {
-  6 │                 br_table [70000 => 'missing, 0 => 'a, 0 => 'b, else 'c] x;
+  6 │                 br_table [70000 -> 'missing, 0 -> 'a, 0 -> 'b, else 'c] x;
     ·                                                       ^
     ·                                              ^ other key here
   7 │             }
@@ -302,7 +302,7 @@ Labels on invalid or duplicate keys are still checked (and marked used):
    ──➤  bad_key_labels.wax:6:36
   4 │         'b: do {
   5 │             'a: do {
-  6 │                 br_table [70000 => 'missing, 0 => 'a, 0 => 'b, else 'c] x;
+  6 │                 br_table [70000 -> 'missing, 0 -> 'a, 0 -> 'b, else 'c] x;
     ·                                    ^^^^^^^^
   7 │             }
   8 │         }
@@ -314,10 +314,10 @@ or when the last entry goes to the default, which the keyed form would leave
 out, shortening the table:
 
   $ wax sparse.wat -f wax | grep -E 'dispatch|br_table'
-      dispatch x [ 0 => 'a, 4 => 'b, 7 => 'b, else 'd ] {
+      dispatch x [ 0 -> 'a, 4 -> 'b, 7 -> 'b, else 'd ] {
       dispatch x [ 'a, 'd, 'd, 'd, else 'd ] {
       dispatch x [ 'a, 'd, 'b, else 'd ] {
-                  br_table [ 0 => 'a, 4 => 'a, else 'd ] (7, x);
+                  br_table [ 0 -> 'a, 4 -> 'a, else 'd ] (7, x);
 
 Either way, the Wax converts back to the same tables:
 
@@ -337,6 +337,6 @@ that decompiled Wax still compiles back to the same table:
 
   $ awk 'BEGIN { printf "(module (func (export \"f\") (param $x i32) (block $d (block $a (br_table "; for (i=0; i<65536; i++) printf "$d "; print "$a $d (local.get $x))))))" }' > huge.wat
   $ wax huge.wat -f wax > huge.wax
-  $ grep -c "=>" huge.wax || true
+  $ grep -c -- "->" huge.wax || true
   0
   $ wax huge.wax -f wat > /dev/null

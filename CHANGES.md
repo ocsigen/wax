@@ -11,7 +11,7 @@ grammar keeps none, and both are versioned independently of the toolchain.
 ### Language
 
 - A `dispatch` or `br_table` bracket can be keyed,
-  `[TAG_A => 'a, 3 => 'b, else 'other]`: each entry names the index it maps,
+  `[TAG_A -> 'a, 3 -> 'b, else 'other]`: each entry names the index it maps,
   as an integer literal or a `const` `i32` global, so renumbering a constant
   can no longer silently send an index to the wrong case. Indices no key names
   go to the `else` label. Two keys with the same value, a key that is not a

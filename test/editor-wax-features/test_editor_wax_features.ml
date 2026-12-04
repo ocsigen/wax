@@ -213,10 +213,10 @@ let () =
      hovered and highlighted like any other use. *)
   let ksrc =
     "const TAG = 1;\n\
-     #[export] fn f(x: i32) { dispatch x [TAG => 'a, else 'b] { 'a: {} 'b: {} \
+     #[export] fn f(x: i32) { dispatch x [TAG -> 'a, else 'b] { 'a: {} 'b: {} \
      } }\n"
   in
-  let key_c = Str.search_forward (Str.regexp_string "TAG =>") ksrc 0 in
+  let key_c = Str.search_forward (Str.regexp_string "TAG ->") ksrc 0 in
   let key_c = key_c - (String.index ksrc '\n' + 1) in
   Printf.printf "=== references (global used as a dispatch key) ===\n";
   List.iter

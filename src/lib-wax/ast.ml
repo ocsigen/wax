@@ -120,7 +120,7 @@ type on_clause = OnLabel of ident * label | OnSwitch of ident
    test. See the [Match] node and {!Ast_utils.lower_match}. *)
 type match_pattern = MatchCast of ident option * reftype | MatchNull
 
-(* A key of a keyed [dispatch] or [br_table] bracket, [k => 'l]: an integer
+(* A key of a keyed [dispatch] or [br_table] bracket, [k -> 'l]: an integer
    literal, or the name of a constant global. *)
 type dispatch_key =
   | Key_int of (string, location) annotated
@@ -236,7 +236,7 @@ type 'info instr_desc =
   | Dispatch of {
       index : 'info instr;
       cases : label list;
-      (* The bracket as written when it is keyed, [[k => 'l, …, else 'd]].
+      (* The bracket as written when it is keyed, [[k -> 'l, …, else 'd]].
          [cases] is then empty as parsed, and the typer fills it with the table
          the keys denote: the label each index from [0] to the largest key
          reaches, [default] for an index no key names. *)

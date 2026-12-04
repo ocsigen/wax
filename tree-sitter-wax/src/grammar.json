@@ -4717,7 +4717,7 @@
         },
         {
           "type": "STRING",
-          "value": "=>"
+          "value": "->"
         },
         {
           "type": "FIELD",
