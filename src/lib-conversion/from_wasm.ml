@@ -5160,8 +5160,11 @@ and instruction_desc ctx (i : _ Src.instr) : unit Stack.t =
             contextual
               (integer i.Src.info (Int.to_string (Char.code lanes.[k]))))
       in
+      let lanes_arg =
+        labelled with_loc "lanes" (with_loc (Ast.ArrayFixed (None, imms)))
+      in
       Stack.push 1
-        (expect V128 (meth_call e1 Simd.shuffle_name (imms @ [ e2 ])))
+        (expect V128 (meth_call e1 Simd.shuffle_name [ e2; lanes_arg ]))
   | VecConst v ->
       let lit =
         match v.Wax_utils.V128.shape with

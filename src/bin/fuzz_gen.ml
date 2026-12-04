@@ -409,12 +409,18 @@ and gen_vec d : Ast.location Ast.instr =
   | n when n < 74 ->
       path "bitselect" [ gen Vec (d - 1); gen Vec (d - 1); gen Vec (d - 1) ]
   | n when n < 82 ->
-      (* shuffle: 16 lane indices then a second v128 operand *)
-      meth
-        (gen Vec (d - 1))
-        "shuffle_i8x16"
-        (List.init 16 (fun i -> nl (Ast.Int (string_of_int i)))
-        @ [ gen Vec (d - 1) ])
+      (* shuffle: second v128 operand then labelled [lanes: [...]] list *)
+      let lanes =
+        nl
+          (Ast.Labelled
+             ( id "lanes",
+               nl
+                 (Ast.ArrayFixed
+                    ( None,
+                      List.init 16 (fun i -> nl (Ast.Int (string_of_int i))) ))
+             ))
+      in
+      meth (gen Vec (d - 1)) "shuffle_i8x16" [ gen Vec (d - 1); lanes ]
   | n when n < 92 -> if_ Vec d
   | _ -> call Vec
 

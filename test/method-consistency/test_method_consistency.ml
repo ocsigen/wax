@@ -81,13 +81,18 @@ let ty_var : Wax_wasm.Simd.ty -> string = function
 let v128_call_errors name =
   match Wax_wasm.Simd.classify name with
   | Some { operands = _receiver :: rest; result; imm; _ } ->
-      let imms =
+      let args =
         match imm with
-        | Wax_wasm.Simd.No_imm -> []
-        | Lane _ -> [ "0" ]
-        | Shuffle -> List.init 16 (fun _ -> "0")
+        | Wax_wasm.Simd.No_imm -> List.map ty_var rest
+        | Lane _ -> "0" :: List.map ty_var rest
+        | Shuffle ->
+            let lanes =
+              Printf.sprintf "lanes: [%s]"
+                (String.concat ", " (List.init 16 (fun _ -> "0")))
+            in
+            List.map ty_var rest @ [ lanes ]
       in
-      let args = String.concat ", " (imms @ List.map ty_var rest) in
+      let args = String.concat ", " args in
       let call = Printf.sprintf "v.%s(%s)" name args in
       let body =
         match result with

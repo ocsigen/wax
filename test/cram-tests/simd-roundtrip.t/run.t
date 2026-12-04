@@ -32,7 +32,7 @@ lowering back (wax -> wat); the binary is byte-identical modulo debug names.
       _ = a.extract_lane_u_i8x16(3);
       _ = a.extract_lane_i32x4(1);
       _ = a.replace_lane_i32x4(1, 9);
-      _ = a.shuffle_i8x16(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, b);
+      _ = a.shuffle_i8x16(b, lanes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
       _ = a.shl_i16x8(2);
       _ = a.shr_s_i32x4(1);
       _ = a.any_true_v128();
@@ -104,3 +104,96 @@ A v128.const global initializer is a constant expression:
 
   $ wax global.wat -f wax -o g.wax && cat g.wax
   let g = v128::i32x4(0, 1, 2, 3);
+
+`shuffle_i8x16` with holes and error diagnostics for malformed `lanes:`:
+
+  $ cat > shuffle_ok.wax <<'WAX'
+  > #[export]
+  > fn with_holes(a: v128, b: v128) -> v128 {
+  >     a;
+  >     b;
+  >     _.shuffle_i8x16(_, lanes: [0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23]);
+  > }
+  > WAX
+  $ wax check shuffle_ok.wax
+  $ wax --validate shuffle_ok.wax -f wat
+  (func $with_holes (export "with_holes")
+    (param $a v128) (param $b v128) (result v128)
+    (local.get $a)
+    (local.get $b)
+    (i8x16.shuffle 0 16 1 17 2 18 3 19 4 20 5 21 6 22 7 23)
+  )
+
+  $ cat > shuffle_err.wax <<'WAX'
+  > fn bad(a: v128, b: v128) {
+  >     _ = a.shuffle_i8x16(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, b);
+  >     _ = a.shuffle_i8x16(b);
+  >     _ = a.shuffle_i8x16(b, lane: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+  >     _ = a.shuffle_i8x16(b, lanes: 0);
+  >     _ = a.shuffle_i8x16(b, lanes: [0, 1, 2]);
+  >     _ = a.shuffle_i8x16(b, lanes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 32]);
+  >     _ = a.shuffle_i8x16(lanes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], b);
+  > }
+  > WAX
+  $ wax check shuffle_err.wax
+  Error:
+    This shuffle needs a 'lanes:' immediate (e.g. 'lanes: [0, 1, ..., 15]').
+   ──➤  shuffle_err.wax:2:9
+  1 │ fn bad(a: v128, b: v128) {
+  2 │     _ = a.shuffle_i8x16(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, b);
+    ·         ^^^^^^^^^^^^^^^
+  3 │     _ = a.shuffle_i8x16(b);
+  4 │     _ = a.shuffle_i8x16(b, lane: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+  Error:
+    This shuffle needs a 'lanes:' immediate (e.g. 'lanes: [0, 1, ..., 15]').
+   ──➤  shuffle_err.wax:3:9
+  1 │ fn bad(a: v128, b: v128) {
+  2 │     _ = a.shuffle_i8x16(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, b);
+  3 │     _ = a.shuffle_i8x16(b);
+    ·         ^^^^^^^^^^^^^^^
+  4 │     _ = a.shuffle_i8x16(b, lane: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+  5 │     _ = a.shuffle_i8x16(b, lanes: 0);
+  Error: Unknown argument label 'lane'.
+   ──➤  shuffle_err.wax:4:28
+  2 │     _ = a.shuffle_i8x16(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, b);
+  3 │     _ = a.shuffle_i8x16(b);
+  4 │     _ = a.shuffle_i8x16(b, lane: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+    ·                            ^^^^
+  5 │     _ = a.shuffle_i8x16(b, lanes: 0);
+  6 │     _ = a.shuffle_i8x16(b, lanes: [0, 1, 2]);
+  Hint: Did you mean 'lanes'?
+  Error:
+    The 'lanes:' immediate must be a bracketed list of 16 lane indices (e.g.
+    'lanes: [0, 1, ..., 15]').
+   ──➤  shuffle_err.wax:5:35
+  3 │     _ = a.shuffle_i8x16(b);
+  4 │     _ = a.shuffle_i8x16(b, lane: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+  5 │     _ = a.shuffle_i8x16(b, lanes: 0);
+    ·                                   ^
+  6 │     _ = a.shuffle_i8x16(b, lanes: [0, 1, 2]);
+  7 │     _ = a.shuffle_i8x16(b, lanes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 32]);
+  Error: Expected 16 lane indices, but found 3.
+   ──➤  shuffle_err.wax:6:35
+  4 │     _ = a.shuffle_i8x16(b, lane: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+  5 │     _ = a.shuffle_i8x16(b, lanes: 0);
+  6 │     _ = a.shuffle_i8x16(b, lanes: [0, 1, 2]);
+    ·                                   ^^^^^^^^^
+  7 │     _ = a.shuffle_i8x16(b, lanes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 32]);
+  8 │     _ = a.shuffle_i8x16(lanes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], b);
+  Error: The lane index should be less than 32.
+   ──➤  shuffle_err.wax:7:86
+  5 │     _ = a.shuffle_i8x16(b, lanes: 0);
+  6 │     _ = a.shuffle_i8x16(b, lanes: [0, 1, 2]);
+  7 │     _ = a.shuffle_i8x16(b, lanes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 32]);
+    ·                                                                                      ^^
+  8 │     _ = a.shuffle_i8x16(lanes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], b);
+  9 │ }
+  Error: A positional argument cannot follow a labelled argument.
+    ──➤  shuffle_err.wax:8:88
+   6 │     _ = a.shuffle_i8x16(b, lanes: [0, 1, 2]);
+   7 │     _ = a.shuffle_i8x16(b, lanes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 32]);
+   8 │     _ = a.shuffle_i8x16(lanes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], b);
+     ·                                                                                        ^
+   9 │ }
+  10 │ 
+  [128]

@@ -1223,18 +1223,39 @@ and instruction_desc ret ctx (i : _ Wax_lang.Ast.instr) :
                 obj_code
           | _ -> assert false)
       (* SIMD vector op written as a method intrinsic, [recv.add_i32x4(b)]. The
-         lane shape comes from the method name; arguments are the lane immediates
-         (if any) followed by the remaining stack operands. *)
+         lane shape comes from the method name; for [extract_lane]/[replace_lane]
+         the lane index comes first, while [shuffle_i8x16] takes the second
+         vector followed by [lanes: [l0, ..., l15]]. *)
       | StructGet (obj, meth)
         when Simd.classify meth.desc <> None && receiver_is_value obj ->
           let op = Option.get (Simd.classify meth.desc) in
-          let nimm =
-            match op.imm with No_imm -> 0 | Lane _ -> 1 | Shuffle -> 16
+          let lanes, stack_args =
+            match op.imm with
+            | Shuffle ->
+                let stack_args =
+                  List.filter
+                    (fun a ->
+                      match a.desc with Labelled _ -> false | _ -> true)
+                    args
+                in
+                let elts =
+                  List.find_map
+                    (fun a ->
+                      match a.desc with
+                      | Labelled
+                          ( { desc = "lanes"; _ },
+                            { desc = ArrayFixed (_, l); _ } ) ->
+                          Some l
+                      | _ -> None)
+                    args
+                  |> Option.get
+                in
+                (List.map lane_imm elts, stack_args)
+            | No_imm -> ([], args)
+            | Lane _ ->
+                ( List.filteri (fun k _ -> k < 1) args |> List.map lane_imm,
+                  List.filteri (fun k _ -> k >= 1) args )
           in
-          let lanes =
-            List.filteri (fun k _ -> k < nimm) args |> List.map lane_imm
-          in
-          let stack_args = List.filteri (fun k _ -> k >= nimm) args in
           let obj_code = instruction ret ctx obj in
           let stack_code = List.concat_map (instruction ret ctx) stack_args in
           folded loc (op.build lanes) (obj_code @ stack_code)

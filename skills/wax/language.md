@@ -1662,8 +1662,9 @@ The 128-bit vector type is `v128`. Its operations are written as method
 intrinsics with the lane shape baked into the name: the Wax name is the
 WebAssembly mnemonic with the leading shape moved to the end, so `i32x4.add`
 becomes `add_i32x4` and `f32x4.splat` becomes `splat_f32x4`. Signed/unsigned
-variants keep their `_s`/`_u` suffix, and constant lane immediates (lane and
-shuffle indices) come first in the argument list.
+variants keep their `_s`/`_u` suffix; a lane index (for `extract_lane` /
+`replace_lane`) comes first in the argument list, while `shuffle_i8x16` takes
+the second vector followed by `lanes: [l0, …, l15]`.
 
 ```wax,check
 fn scale(v: v128, k: i32) -> v128 {

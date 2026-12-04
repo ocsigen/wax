@@ -368,6 +368,7 @@ let rec is_effectless ctx (e : _ Ast.instr) =
   | Array (_, elt, len) -> is_effectless ctx elt && is_effectless ctx len
   | ArrayDefault (_, len) -> is_effectless ctx len
   | ArrayFixed (_, elts) -> List.for_all (is_effectless ctx) elts
+  | Labelled (_, e) -> is_effectless ctx e
   | _ -> false
 
 (* Accumulate into [acc] the local names assigned ([Set]/[Tee] targets) anywhere

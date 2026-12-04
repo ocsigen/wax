@@ -1102,6 +1102,25 @@ module Error = struct
        ++ kw "lane:" ++ text "immediate (e.g." ++ kw "lane: 0"
       ^^ text ").")
 
+  let missing_shuffle_lanes context ~location =
+    report context ~location
+      (text "This shuffle needs a"
+       ++ kw "lanes:" ++ text "immediate (e.g."
+       ++ kw "lanes: [0, 1, ..., 15]"
+      ^^ text ").")
+
+  let shuffle_lanes_list_required context ~location =
+    report context ~location
+      (text "The" ++ kw "lanes:"
+       ++ text "immediate must be a bracketed list of 16 lane indices (e.g."
+       ++ kw "lanes: [0, 1, ..., 15]"
+      ^^ text ").")
+
+  let shuffle_lane_count context ~location ~provided =
+    report context ~location
+      ((text "Expected 16 lane indices, but found" ++ Message.int provided)
+      ^^ text ".")
+
   let limit_too_large context ~location kind max =
     report context ~location
       (text "The" ++ text kind
@@ -10053,74 +10072,110 @@ and type_unary_intrinsic_call ctx i func recv (meth : Ast.ident) =
          [] ))
     ty
 
-and type_simd_vector_op_call ctx i func recv (meth : Ast.ident) args =
-  let op = Option.get (Simd.classify meth.desc) in
-  let nimm = match op.imm with No_imm -> 0 | Lane _ -> 1 | Shuffle -> 16 in
-  (* Emission order: the v128 (or scalar, for splat) receiver, then the trailing
-     stack operands. The leading [nimm] lane immediates are static — not pushed,
-     never holes — so type them plainly, between the two, without a hole slice or
-     a hole-order contribution. *)
+and type_simd_shuffle_call ctx i func recv (meth : Ast.ident) args =
+  (* [a.shuffle_i8x16(b, lanes: [l0, ..., l15])]: emission order is receiver [a]
+     then positional operand [b]; the [lanes: [...]] immediate is static and
+     carries no stack value or hole. *)
   let* recv' = typed ctx recv in
-  let imms, stack_args = list_split nimm args in
-  let* imms' = plain_instructions ctx imms in
-  let* stack_args' = instructions ctx stack_args in
-  let args' = imms' @ stack_args' in
-  let nstack_extra = List.length op.operands - 1 in
-  let nargs = List.length args' in
-  if nargs <> nimm + nstack_extra then
-    Error.operand_count_mismatch ctx.diagnostics ~location:func.info
-      ~expected:(nimm + nstack_extra) ~provided:nargs;
-  (* Check the receiver, and poison the result on failure (below). A chained
-     lane op [x.extract_lane_i32x4(0).extract_lane_s_i16x8(7)] anchors each
-     receiver mismatch at the shared leftmost operand, so without poisoning both
-     the inner receiver (x) and the outer receiver (the inner call's result)
-     report an identical error at the same location. *)
+  let rec type_args seen_label = function
+    | [] -> return ([], [], [])
+    | a :: rest -> (
+        match a.Ast.desc with
+        | Ast.Labelled (lbl, e) ->
+            let* e' =
+              match e.Ast.desc with
+              | Ast.ArrayFixed (None, elts) ->
+                  let* elts' = plain_instructions ctx elts in
+                  return
+                    {
+                      desc = Ast.ArrayFixed (None, elts');
+                      info = ([||], e.info);
+                      hints = Wax_wasm.Hints.none;
+                      expected = Unset;
+                    }
+              | _ -> instruction ctx e
+            in
+            let a' =
+              {
+                desc = Ast.Labelled (lbl, e');
+                info = ([||], a.info);
+                hints = Wax_wasm.Hints.none;
+                expected = Unset;
+              }
+            in
+            let* all', pos', lbls' = type_args true rest in
+            return (a' :: all', pos', (lbl, e') :: lbls')
+        | _ ->
+            if seen_label then
+              Error.positional_argument_after_label ctx.diagnostics
+                ~location:a.info;
+            let* a' = typed ctx a in
+            let* all', pos', lbls' = type_args seen_label rest in
+            return (a' :: all', a' :: pos', lbls'))
+  in
+  let* args', positional, labelled = type_args false args in
   let recv_ty = expression_type ctx recv' in
-  let recv_expected = simd_cell (List.hd op.operands) in
-  let recv_ok = subtype ctx recv_ty recv_expected in
+  let v128_ty = simd_cell Simd.TV128 in
+  let recv_ok = subtype ctx recv_ty v128_ty in
   if not recv_ok then
     Error.expression_type_mismatch ctx.diagnostics ~location:(snd recv'.info)
-      ~provided:recv_ty ~expected:recv_expected;
+      ~provided:recv_ty ~expected:v128_ty;
   let recv_poisoned =
     (not recv_ok) || match Cell.get recv_ty with Error -> true | _ -> false
   in
-  let lane_bound =
-    match op.imm with
-    | No_imm -> None
-    | Lane shape -> Some (Simd.lane_count shape)
-    | Shuffle -> Some 32
+  let lanes_arg, unknown_label =
+    List.fold_left
+      (fun (found, unk) ((l : Ast.ident), e) ->
+        if l.desc <> "lanes" then (
+          Error.unknown_argument_label ctx.diagnostics ~location:l.info
+            ~suggestions:(Wax_utils.Spell_check.f (fun f -> f "lanes") l.desc)
+            l;
+          (found, true))
+        else
+          match found with
+          | Some (prev_loc, _) ->
+              Error.duplicate_argument_label ctx.diagnostics ~location:l.info
+                ~prev_loc l;
+              (found, unk)
+          | None -> (Some (l.info, e), unk))
+      (None, false) labelled
   in
-  List.iteri
-    (fun k a ->
-      if k < nimm then
-        (* A lane immediate must be a constant integer in range. Unsigned
-           compare, and reject an [Ast.Int] too large even for [u64]
-           ([int_literal] = [None]) — otherwise it reaches [to_wasm]'s
-           [int_of_string] and crashes (as for the memory lane index in
-           [type_simd_mem_method_call]). *)
-        match a.desc with
-        | Ast.Int _ -> (
-            let>@ bound = lane_bound in
-            match int_literal a with
-            | Some l
-              when Wax_utils.Uint64.compare l (Wax_utils.Uint64.of_int bound)
-                   < 0 ->
-                ()
-            | _ ->
-                Error.invalid_lane_index ctx.diagnostics ~location:(snd a.info)
-                  bound)
-        | _ ->
-            Error.integer_literal_required ctx.diagnostics
-              ~location:(snd a.info)
-      else
-        let operand = 1 + (k - nimm) in
-        if operand < List.length op.operands then
-          check_type ctx a (simd_cell (List.nth op.operands operand)))
-    args';
-  let result =
-    if recv_poisoned then [| Cell.make Error |]
-    else match op.result with Some t -> [| simd_cell t |] | None -> [||]
-  in
+  (match lanes_arg with
+  | None ->
+      if not unknown_label then
+        Error.missing_shuffle_lanes ctx.diagnostics ~location:func.info
+  | Some (_, e) -> (
+      match e.Ast.desc with
+      | Ast.ArrayFixed (None, elts) ->
+          if List.length elts <> 16 then
+            Error.shuffle_lane_count ctx.diagnostics ~location:(snd e.info)
+              ~provided:(List.length elts);
+          List.iter
+            (fun a ->
+              match a.Ast.desc with
+              | Ast.Int _ -> (
+                  match int_literal a with
+                  | Some l
+                    when Wax_utils.Uint64.compare l (Wax_utils.Uint64.of_int 32)
+                         < 0 ->
+                      ()
+                  | _ ->
+                      Error.invalid_lane_index ctx.diagnostics
+                        ~location:(snd a.info) 32)
+              | _ ->
+                  Error.integer_literal_required ctx.diagnostics
+                    ~location:(snd a.info))
+            elts
+      | _ ->
+          Error.shuffle_lanes_list_required ctx.diagnostics
+            ~location:(snd e.info)));
+  let npos = List.length positional in
+  if npos <> 1 then (
+    if not (lanes_arg = None && (not unknown_label) && npos > 1) then
+      Error.operand_count_mismatch ctx.diagnostics ~location:func.info
+        ~expected:1 ~provided:npos)
+  else check_type ctx (List.hd positional) v128_ty;
+  let result = if recv_poisoned then [| Cell.make Error |] else [| v128_ty |] in
   return_statement i
     (Call
        ( {
@@ -10131,6 +10186,92 @@ and type_simd_vector_op_call ctx i func recv (meth : Ast.ident) args =
          },
          args' ))
     result
+
+and type_simd_vector_op_call ctx i func recv (meth : Ast.ident) args =
+  let op = Option.get (Simd.classify meth.desc) in
+  match op.imm with
+  | Simd.Shuffle -> type_simd_shuffle_call ctx i func recv meth args
+  | No_imm | Lane _ ->
+      let nimm =
+        match op.imm with No_imm -> 0 | Lane _ -> 1 | Shuffle -> 16
+      in
+      (* Emission order: the v128 (or scalar, for splat) receiver, then the trailing
+     stack operands. The leading [nimm] lane immediates are static — not pushed,
+     never holes — so type them plainly, between the two, without a hole slice or
+     a hole-order contribution. *)
+      let* recv' = typed ctx recv in
+      let imms, stack_args = list_split nimm args in
+      let* imms' = plain_instructions ctx imms in
+      let* stack_args' = instructions ctx stack_args in
+      let args' = imms' @ stack_args' in
+      let nstack_extra = List.length op.operands - 1 in
+      let nargs = List.length args' in
+      if nargs <> nimm + nstack_extra then
+        Error.operand_count_mismatch ctx.diagnostics ~location:func.info
+          ~expected:(nimm + nstack_extra) ~provided:nargs;
+      (* Check the receiver, and poison the result on failure (below). A chained
+     lane op [x.extract_lane_i32x4(0).extract_lane_s_i16x8(7)] anchors each
+     receiver mismatch at the shared leftmost operand, so without poisoning both
+     the inner receiver (x) and the outer receiver (the inner call's result)
+     report an identical error at the same location. *)
+      let recv_ty = expression_type ctx recv' in
+      let recv_expected = simd_cell (List.hd op.operands) in
+      let recv_ok = subtype ctx recv_ty recv_expected in
+      if not recv_ok then
+        Error.expression_type_mismatch ctx.diagnostics
+          ~location:(snd recv'.info) ~provided:recv_ty ~expected:recv_expected;
+      let recv_poisoned =
+        (not recv_ok)
+        || match Cell.get recv_ty with Error -> true | _ -> false
+      in
+      let lane_bound =
+        match op.imm with
+        | No_imm -> None
+        | Lane shape -> Some (Simd.lane_count shape)
+        | Shuffle -> Some 32
+      in
+      List.iteri
+        (fun k a ->
+          if k < nimm then
+            (* A lane immediate must be a constant integer in range. Unsigned
+           compare, and reject an [Ast.Int] too large even for [u64]
+           ([int_literal] = [None]) — otherwise it reaches [to_wasm]'s
+           [int_of_string] and crashes (as for the memory lane index in
+           [type_simd_mem_method_call]). *)
+            match a.desc with
+            | Ast.Int _ -> (
+                let>@ bound = lane_bound in
+                match int_literal a with
+                | Some l
+                  when Wax_utils.Uint64.compare l
+                         (Wax_utils.Uint64.of_int bound)
+                       < 0 ->
+                    ()
+                | _ ->
+                    Error.invalid_lane_index ctx.diagnostics
+                      ~location:(snd a.info) bound)
+            | _ ->
+                Error.integer_literal_required ctx.diagnostics
+                  ~location:(snd a.info)
+          else
+            let operand = 1 + (k - nimm) in
+            if operand < List.length op.operands then
+              check_type ctx a (simd_cell (List.nth op.operands operand)))
+        args';
+      let result =
+        if recv_poisoned then [| Cell.make Error |]
+        else match op.result with Some t -> [| simd_cell t |] | None -> [||]
+      in
+      return_statement i
+        (Call
+           ( {
+               desc = StructGet (recv', meth);
+               info = ([||], func.info);
+               hints = Wax_wasm.Hints.none;
+               expected = Unset;
+             },
+             args' ))
+        result
 
 and type_simd_free_intrinsic_call ctx i func ns (name : Ast.ident) args =
   let full = Simd.free_full name.desc in

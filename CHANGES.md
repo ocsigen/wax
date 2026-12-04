@@ -10,6 +10,10 @@ grammar keeps none, and both are versioned independently of the toolchain.
 
 ### Language
 
+- `a.shuffle_i8x16` now takes the second vector before the 16 lane indices,
+  grouped in a labelled `lanes:` list:
+  `a.shuffle_i8x16(b, lanes: [0, 16, 1, 17, …])`, instead of
+  `a.shuffle_i8x16(0, 16, …, b)`.
 - A float-to-integer conversion that traps when the value is out of range is
   now a method, `f.trunc_i32_s()` (and `trunc_i32_u`, `trunc_i64_s`,
   `trunc_i64_u`), instead of `f as i32_s_strict`. The `as` conversions always

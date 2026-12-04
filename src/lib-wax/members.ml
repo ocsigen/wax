@@ -152,13 +152,13 @@ let simd_method_candidate name =
   let detail =
     match Simd.classify name with
     | Some { operands = _receiver :: rest; result; imm; _ } ->
-        let imm_params =
+        let params =
           match imm with
-          | Simd.No_imm -> []
-          | Lane _ -> [ "lane index" ]
-          | Shuffle -> [ "16 lane indices" ]
+          | Simd.No_imm -> List.map simd_ty_name rest
+          | Lane _ -> "lane index" :: List.map simd_ty_name rest
+          | Shuffle ->
+              List.map simd_ty_name rest @ [ "lanes: [16 lane indices]" ]
         in
-        let params = imm_params @ List.map simd_ty_name rest in
         let result =
           match result with Some t -> simd_ty_name t | None -> "()"
         in

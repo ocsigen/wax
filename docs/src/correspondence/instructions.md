@@ -420,7 +420,7 @@ Splat, lane access, and shuffle:
 | `i32x4.extract_lane` | `v.extract_lane_i32x4(lane)` |
 | `i8x16.extract_lane_u` | `v.extract_lane_u_i8x16(lane)` |
 | `i32x4.replace_lane` | `v.replace_lane_i32x4(lane, x)` |
-| `i8x16.shuffle` | `a.shuffle_i8x16(l0, ..., l15, b)` |
+| `i8x16.shuffle` | `a.shuffle_i8x16(b, lanes: [l0, ..., l15])` |
 
 Shifts, tests, and bitmask:
 
