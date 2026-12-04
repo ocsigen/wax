@@ -79,3 +79,14 @@
   (1,8)+1 type
   (1,14)+1 type
   (1,18)+1 parameter
+
+=== references (global used as a dispatch key) ===
+  (1,6)-(1,9)
+  (2,37)-(2,40)
+=== rename TAG -> KIND (from the dispatch key) ===
+  (1,6)-(1,9) := KIND
+  (2,37)-(2,40) := KIND
+=== hover (dispatch key) ===
+  i32
+=== semantic tokens (dispatch key) ===
+  (1,37)+3 variable

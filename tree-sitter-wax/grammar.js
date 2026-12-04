@@ -644,7 +644,11 @@ module.exports = grammar({
     br_table_statement: $ => seq(
       'br_table',
       '[',
-      repeat(seq($.label, ',')),
+      // Positional or keyed, as for a dispatch.
+      optional(choice(
+        repeat1(seq($.label, ',')),
+        repeat1(seq($.dispatch_key, ',')),
+      )),
       'else',
       field('default', $.label),
       ']',
@@ -742,13 +746,23 @@ module.exports = grammar({
       'dispatch',
       field('index', $._expression),
       '[',
-      repeat(seq($.label, ',')),
+      // Positional (`'a, 'b,`) or keyed (`0 -> 'a, K -> 'b,`); they do not mix.
+      optional(choice(
+        repeat1(seq($.label, ',')),
+        repeat1(seq($.dispatch_key, ',')),
+      )),
       'else',
       field('default', $.label),
       ']',
       '{',
       repeat(choice($.dispatch_arm, ';')),
       '}',
+    ),
+
+    dispatch_key: $ => seq(
+      field('key', choice($.integer_literal, $.identifier)),
+      '->',
+      field('label', $.label),
     ),
 
     dispatch_arm: $ => seq(

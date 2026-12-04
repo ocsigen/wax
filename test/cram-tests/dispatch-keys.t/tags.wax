@@ -1,0 +1,13 @@
+const TAG_STRING = 0;
+const TAG_BOOL: i32 = TAG_STRING + 1;
+const TAG_NUMBER = 3;
+
+#[export = "kind"]
+fn kind(t: i32) -> i32 {
+    dispatch t [TAG_STRING -> 'string, TAG_BOOL -> 'bool, TAG_NUMBER -> 'number, 0x5 -> 'number, else 'bad] {
+        'string: { return 10; }
+        'bool: { return 20; }
+        'number: { return 30; }
+        'bad: { return -1; }
+    }
+}

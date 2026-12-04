@@ -206,6 +206,11 @@ type module_context = {
   globals : (bool * Infer.inferred_valtype option) Tbl.t;
   import_globals : (bool * Infer.inferred_valtype option) Tbl.t;
   assigned_globals : (string, unit) Hashtbl.t;
+  global_values : (string, int32) Hashtbl.t;
+      (* The value of each immutable [i32] global whose initializer is a
+         constant the typer can evaluate (a literal, another such global, or
+         [+]/[-]/[*] of them), by name, in this configuration: what a keyed
+         [dispatch] or [br_table] bracket resolves a constant key to. *)
   cast_traps_reported : (int * int, unit) Hashtbl.t;
   canonical_type_references : (origin * Wax_wasm.Types.Id.t) list ref;
   origin : origin ref;

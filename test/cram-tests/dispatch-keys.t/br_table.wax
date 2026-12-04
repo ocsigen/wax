@@ -1,0 +1,14 @@
+const K = 4;
+#[export = "f"]
+fn f(x: i32) -> i32 {
+    'd: do {
+        'b: do {
+            'a: do {
+                br_table [0 -> 'a, K -> 'b, else 'd] x;
+            }
+            return 1;
+        }
+        return 2;
+    }
+    return 3;
+}

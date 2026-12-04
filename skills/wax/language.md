@@ -815,7 +815,9 @@ br_table ['a, 'b, else 'default] i;   // branch to the i-th label, else 'default
 ```
 
 The labels in a `br_table` are separated by commas, and the mandatory final
-`else` gives the fallback for an out-of-range index. A branch also carries any values its target
+`else` gives the fallback for an out-of-range index. The bracket can also be
+keyed, `br_table [0 -> 'a, K -> 'b, else 'default] i;`, as for a
+[`dispatch`](#dispatch). A branch also carries any values its target
 expects: a `do i32` target receives an `i32`, and so on. The value follows the
 label, `br 'l v;`, and several values go in parentheses, `br 'l (a, b);`. For
 `br_if`, the values and the condition go in one parenthesized list, the
@@ -947,6 +949,43 @@ the `else` label. A label may be listed more than once (several indices sharing
 a case), and every listed label (and `else`) must name an arm. The index must be
 an `i32`, and the labels are 0-ary branch targets. Case (arm) labels must be
 distinct.
+
+A bracket can also be *keyed*: each entry names the index it maps, so the code
+no longer depends on the order of the entries. A key is an integer literal or a
+constant: a `const` `i32` global defined in the module, whose initializer is a
+literal, another such constant, or a `+`, `-` or `*` of them:
+
+```wax,check
+const TAG_STRING = 0;
+const TAG_BOOL = 1;
+const TAG_NUMBER = TAG_BOOL + 1;
+
+fn size(kind: i32) -> i32 {
+    dispatch kind [TAG_STRING -> 'string, TAG_BOOL -> 'bool, TAG_NUMBER -> 'number, else 'bad] {
+        'string: { return 8; }
+        'bool:   { return 1; }
+        'number: { return 4; }
+        'bad:    { return 0; }
+    }
+}
+```
+
+The keys give the same `br_table`: its entries run from index `0` to the
+largest key, and an index that no key names goes to the `else` label. The keys
+may come in any order and several may map to the same label, but keyed and
+positional entries do not mix. A key must be between `0` and `65535`, and no two
+keys may have the same value, which catches two constants that were meant to
+differ. An imported global cannot be a key, as its value is only known when the
+module is instantiated. A constant defined in the branches of a
+[conditional](#conditional-compilation) can be a key when the table it gives is
+the same in every configuration, or when the conditionals are resolved with
+`-D`. A `br_table` bracket can be keyed in the same way.
+
+The keys are not in the binary, so decompiling cannot give them back. It still
+writes a table keyed by integer literals when most of its entries go to the
+default, as `[0 -> 'a, 7 -> 'b, else 'd]` reads better than six `'d` in a row.
+It keeps the positional form when the last entry goes to the default, since the
+keyed form would leave that entry out and so shorten the table.
 
 `dispatch` lowers to one nested block per case, with the `br_table` in the
 innermost block and each case body just after its block. As in a C `switch`,

@@ -108,12 +108,13 @@ let map_instr f instr =
       | Br (label, v) -> Br (label, Option.map go v)
       | Br_if (label, v) -> Br_if (label, go v)
       | On (i, h) -> On (go i, h)
-      | Br_table (labels, v) -> Br_table (labels, go v)
-      | Dispatch { index; cases; default; arms } ->
+      | Br_table (labels, keys, v) -> Br_table (labels, keys, go v)
+      | Dispatch { index; cases; keys; default; arms } ->
           Dispatch
             {
               index = go index;
               cases;
+              keys;
               default;
               arms =
                 List.map
@@ -263,7 +264,7 @@ let map_desc ~instr ~block (desc : 'i instr_desc) : 'i instr_desc =
       in
       if b' == b && arms' == arms then desc
       else TryCatch { label; typ; block = b'; arms = arms' }
-  | Dispatch { index; cases; default; arms } ->
+  | Dispatch { index; cases; keys; default; arms } ->
       let i = instr index in
       let arms' =
         smart_map
@@ -273,7 +274,7 @@ let map_desc ~instr ~block (desc : 'i instr_desc) : 'i instr_desc =
           arms
       in
       if i == index && arms' == arms then desc
-      else Dispatch { index = i; cases; default; arms = arms' }
+      else Dispatch { index = i; cases; keys; default; arms = arms' }
   | Match { scrutinee; arms; default } ->
       let s = instr scrutinee in
       let arms' =
@@ -382,9 +383,9 @@ let map_desc ~instr ~block (desc : 'i instr_desc) : 'i instr_desc =
   | Br_if (label, v) ->
       let v' = instr v in
       if v' == v then desc else Br_if (label, v')
-  | Br_table (labels, v) ->
+  | Br_table (labels, keys, v) ->
       let v' = instr v in
-      if v' == v then desc else Br_table (labels, v')
+      if v' == v then desc else Br_table (labels, keys, v')
   | Br_on_null (label, v) ->
       let v' = instr v in
       if v' == v then desc else Br_on_null (label, v')
@@ -505,7 +506,7 @@ let sub_instrs (i : _ Ast.instr) =
   | ArrayDefault (_, i)
   | Br_if (_, i)
   | On (i, _)
-  | Br_table (_, i)
+  | Br_table (_, _, i)
   | Br_on_null (_, i)
   | Br_on_non_null (_, i)
   | Br_on_cast (_, _, i)
@@ -521,6 +522,28 @@ let sub_instrs (i : _ Ast.instr) =
 let rec iter_instr f (i : _ instr) =
   f i;
   List.iter (iter_instr f) (sub_instrs i)
+
+let max_dispatch_key = 65535
+
+(* The keyed spelling of a sparse table (see the interface): the entries that do
+   not go to the default, keyed by their index, when they are fewer than those
+   that do, the last one is not the default, and its index fits in
+   [max_dispatch_key]. *)
+let sparse_keys cases (default : label) =
+  let to_default (l : label) = l.desc = default.desc in
+  let n = List.length cases in
+  let gaps = List.length (List.filter to_default cases) in
+  match List.rev cases with
+  | last :: _
+    when (not (to_default last)) && n <= max_dispatch_key + 1 && 2 * gaps > n ->
+      Some
+        (List.concat
+           (List.mapi
+              (fun k l ->
+                if to_default l then []
+                else [ (Key_int (no_loc (string_of_int k)), l) ])
+              cases))
+  | _ -> None
 
 (* Lower a [dispatch] to the conventional dense-switch shape: one nested void
    block per case, the [br_table] in the innermost block, and each case body
@@ -541,7 +564,7 @@ let lower_dispatch ~block_info ~index ~cases ~default ~arms =
     { desc; info = block_info; hints = Wax_wasm.Hints.none; expected = Unset }
   in
   let void = { params = [||]; results = [||] } in
-  let br = mk (Br_table (cases @ [ default ], index)) in
+  let br = mk (Br_table (cases @ [ default ], None, index)) in
   let rec build = function
     | [ (c, _) ] ->
         (* innermost case block holds just the [br_table] *)

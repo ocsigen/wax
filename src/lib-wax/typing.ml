@@ -1267,6 +1267,17 @@ module Error = struct
          "This literal has no single WebAssembly form: it takes different \
           types under different conditional annotations.")
 
+  let configuration_dependent_table context ~location construct =
+    report context ~location
+      ~hint:
+        (text
+           "Write it in the branches of a conditional, or resolve the \
+            conditionals with -D.")
+      (text "The keys of this" ++ kw construct
+      ++ text
+           "have different values under different conditional annotations, so \
+            its jump table has no single WebAssembly form.")
+
   let configuration_dependent_field context ~location x =
     report context ~location
       ~hint:
@@ -1485,6 +1496,53 @@ module Error = struct
           };
         ]
       ((text "This dispatch has several cases named" ++ name x) ^^ text ".")
+
+  (* A keyed [dispatch] or [br_table] bracket: two keys with the same value,
+     which may be two constants that were meant to differ. *)
+  let dispatch_duplicate_key context ~location ~prev_loc value =
+    report context ~location
+      ~related:
+        [
+          {
+            Wax_utils.Diagnostic.location = prev_loc;
+            message = text "other key here";
+          };
+        ]
+      ((text "This key is" ++ num (string_of_int value))
+      ^^ text ", the value of an earlier key.")
+
+  let dispatch_key_out_of_range context ~location ~max value =
+    report context ~location
+      ~hint:
+        (text
+           "A key is an index into the jump table, which has an entry for \
+            every index up to the largest key.")
+      ((text "This key is" ++ num value)
+      ^^ (text ", but a key must be between 0 and" ++ num (string_of_int max))
+      ^^ text ".")
+
+  let dispatch_key_not_constant context ~location x reason =
+    let hint =
+      text
+        "A key is an integer literal or a 'const' i32 global defined in this \
+         module, whose initializer is a literal, another such global, or a \
+         sum, difference or product of them."
+    in
+    report context ~location ~hint
+      (match reason with
+      | `Local ->
+          text "The name" ++ name x
+          ++ text "is a local, not a constant, so it cannot be a key."
+      | `Mutable ->
+          text "The global" ++ name x
+          ++ text "is mutable, so it cannot be a key."
+      | `Not_i32 ->
+          text "The global" ++ name x
+          ++ text "is not an i32, so it cannot be a key."
+      | `Unknown ->
+          text "The value of the global"
+          ++ name x
+          ++ text "is not known at compile time, so it cannot be a key.")
 
   (* The Wasm-to-Wax conversion recorded the type a node's value must have (see
      [Ast.instr]'s [expected]) and this run resolved another one, so the Wax about
@@ -3457,6 +3515,80 @@ let glued_operator ctx (idx : Ast.ident) =
           | _ -> None)
       | _ -> None)
 
+(* The table a keyed [dispatch] or [br_table] bracket denotes: the label each
+   index from [0] to the largest key reaches, [default] for one no key names. A
+   key is an integer literal or a constant global, whose value
+   [ctx.global_values] holds, resolved through [ctx.globals] so that it counts
+   as a use and links to the definition. A key that is not a constant, out of
+   range, or the same as an earlier one is reported and left out. *)
+let resolve_dispatch_keys ctx ~default keys =
+  let out_of_range location text =
+    Error.dispatch_key_out_of_range ctx.diagnostics ~location
+      ~max:Ast_utils.max_dispatch_key text;
+    None
+  in
+  let not_constant (x : Ast.ident) reason =
+    Error.dispatch_key_not_constant ctx.diagnostics ~location:x.info x reason;
+    None
+  in
+  let value (key : Ast.dispatch_key) =
+    match key with
+    | Key_int n -> (
+        (* Compared before narrowing to an [int], which may be 31 bits wide. *)
+        match Int64.of_string_opt n.desc with
+        | Some v when v >= 0L && v <= Int64.of_int Ast_utils.max_dispatch_key ->
+            Some (Int64.to_int v, n.info)
+        | _ -> out_of_range n.info n.desc)
+    | Key_global x -> (
+        match StringMap.find_opt x.desc ctx.locals with
+        | Some (ty, def) ->
+            record_reference ~hover:(hover_of_valtype ty) ctx.resolve_links
+              x.info [ def ];
+            not_constant x `Local
+        | None -> (
+            match Tbl.find ctx.diagnostics ctx.globals x with
+            | None | Some (_, None) -> None (* reported: unbound or poison *)
+            | Some (true, Some _) -> not_constant x `Mutable
+            | Some (false, Some { internal = I32; _ }) -> (
+                match Hashtbl.find_opt ctx.global_values x.desc with
+                | Some v ->
+                    if v >= 0l && v <= Int32.of_int Ast_utils.max_dispatch_key
+                    then Some (Int32.to_int v, x.info)
+                    else out_of_range x.info (Int32.to_string v)
+                | None -> not_constant x `Unknown)
+            | Some (false, Some _) -> not_constant x `Not_i32))
+  in
+  let targets = Hashtbl.create 16 in
+  let size =
+    List.fold_left
+      (fun size (key, (label : Ast.label)) ->
+        match value key with
+        | None -> size
+        | Some (v, location) -> (
+            match Hashtbl.find_opt targets v with
+            | Some (prev_loc, _) ->
+                Error.dispatch_duplicate_key ctx.diagnostics ~location ~prev_loc
+                  v;
+                size
+            | None ->
+                Hashtbl.add targets v (location, label);
+                max size (v + 1)))
+      0 keys
+  in
+  List.init size (fun v ->
+      match Hashtbl.find_opt targets v with
+      | Some (_, label) -> label
+      | None -> default)
+
+(* The bracket a [dispatch] or [br_table] is written with: as given, or keyed
+   when converting from Wasm and the table reads better that way (see
+   {!Ast_utils.sparse_keys}). *)
+let written_keys ctx keys cases default =
+  match keys with
+  | None when ctx.simplify || ctx.faithful ->
+      Ast_utils.sparse_keys cases default
+  | _ -> keys
+
 (* Whether [name] denotes a memory (resp. table) usable as a method/index
    receiver — [mem.load(..)], [tab[..]], [tab.size()]. A local of the same name
    shadows it: Wax resolves a bare name to a local first, and globals, functions,
@@ -5406,7 +5538,7 @@ let extract_dispatch wrapper k =
   let rec peel block n =
     if n = 0 then
       match block with
-      | [ { desc = Ast.Br_table (_, idx); _ } ] -> (idx, [])
+      | [ { desc = Ast.Br_table (_, _, idx); _ } ] -> (idx, [])
       | _ -> assert false
     else
       match block with
@@ -5425,7 +5557,7 @@ let extract_dispatch wrapper k =
    and arms. *)
 let rebuild_dispatch typed_list arms =
   match (List.rev arms, typed_list) with
-  | [], [ { desc = Ast.Br_table (_, idx); _ } ] -> (idx, [])
+  | [], [ { desc = Ast.Br_table (_, _, idx); _ } ] -> (idx, [])
   | (outer_label, outer_orig) :: rest_arms, outer :: outer_body ->
       let idx, rest_bodies = extract_dispatch outer (List.length rest_arms) in
       ( idx,
@@ -5759,7 +5891,7 @@ let rec count_holes i =
   | Br (_, Some i)
   | Br_if (_, i)
   | On (i, _)
-  | Br_table (_, i)
+  | Br_table (_, _, i)
   | Br_on_null (_, i)
   | Br_on_non_null (_, i)
   | Br_on_cast (_, _, i)
@@ -6257,7 +6389,17 @@ and type_branch ctx i =
         else types
       in
       return_statement i (Br_if (label, i')) result
-  | Br_table (labels, i') ->
+  | Br_table (labels, keys, i') ->
+      (* A keyed bracket lowers through the table its keys denote, while target
+         labels are checked as written so every label (even on a bad/duplicate
+         key) is checked once and gaps do not duplicate default references. *)
+      let labels, target_labels =
+        match (keys, List.rev labels) with
+        | Some keys, default :: _ ->
+            ( resolve_dispatch_keys ctx ~default keys @ [ default ],
+              List.map snd keys @ [ default ] )
+        | _ -> (labels, labels)
+      in
       let* i' = instruction ctx i' in
       let loc = snd i'.info in
       let ty, types = split_on_last_type ctx ~location:loc i' in
@@ -6276,7 +6418,7 @@ and type_branch ctx i =
         List.map
           (fun label ->
             (label, label_in_scope ctx label, branch_target ctx label))
-          labels
+          target_labels
       in
       (match List.find_opt (fun (_, bound, _) -> bound) targets with
       | Some (first_label, _, first) ->
@@ -6340,7 +6482,13 @@ and type_branch ctx i =
               end)
             targets
       | None -> ());
-      return_statement i (Br_table (labels, i')) [||]
+      let keys =
+        match List.rev labels with
+        | default :: rev_cases ->
+            written_keys ctx keys (List.rev rev_cases) default
+        | [] -> keys
+      in
+      return_statement i (Br_table (labels, keys, i')) [||]
   | Br_on_null (idx, i') ->
       let* i' = instruction ctx i' in
       let typ, types = split_on_last_type ctx ~location:(snd i'.info) i' in
@@ -8961,7 +9109,7 @@ and type_block_construct ctx i =
           return_statement i
             (Block { label; typ; block = { blkloc with desc = instrs' } })
             results)
-  | Dispatch { index; cases; default; arms } ->
+  | Dispatch { index; cases; keys; default; arms } ->
       (* The case (arm) labels become distinct block labels in the lowering and
          key the arm bodies, so they must be distinct. *)
       let rec check_dups seen = function
@@ -8985,8 +9133,18 @@ and type_block_construct ctx i =
          [br_table] target resolves to a 0-ary label, and each case body is
          well-typed. Then rebuild a typed [Dispatch], preserving the high-level
          form for the formatter and for the identical re-lowering in [To_wasm]. *)
+      (* A keyed bracket lowers through the table its keys denote, while its
+         type-check lowering uses the written labels so every label is checked
+         once and gaps do not duplicate default references. *)
+      let cases, check_cases =
+        match keys with
+        | None -> (cases, cases)
+        | Some keys ->
+            (resolve_dispatch_keys ctx ~default keys, List.map snd keys)
+      in
       let lowered =
-        Ast_utils.lower_dispatch ~block_info:i.info ~index ~cases ~default ~arms
+        Ast_utils.lower_dispatch ~block_info:i.info ~index ~cases:check_cases
+          ~default ~arms
       in
       (* In expression position the dispatch is checked in isolation (a void
          block body); a divergence in the trailing case body is propagated only
@@ -8994,7 +9152,14 @@ and type_block_construct ctx i =
       let typed = block ctx i.info None [||] [||] [||] lowered in
       let index', arms' = rebuild_dispatch typed arms in
       return_statement i
-        (Dispatch { index = index'; cases; default; arms = arms' })
+        (Dispatch
+           {
+             index = index';
+             cases;
+             keys = written_keys ctx keys cases default;
+             default;
+             arms = arms';
+           })
         [||]
   | Match { scrutinee; arms; default } ->
       (* Type-check against the nested type-test ladder (see
@@ -11898,7 +12063,7 @@ and toplevel_instruction ctx i : stack -> stack * 'b =
         results
   | Nop -> return_statement i Nop [||]
   | Unreachable -> return_statement i Unreachable [||] |> unreachable
-  | Dispatch { index; cases; default; arms } ->
+  | Dispatch { index; cases; keys; default; arms } ->
       (* As a statement, type-check the lowering (see [Ast_utils.lower_dispatch])
          as a sequence in the current stack — so a divergence in the trailing
          case body (e.g. every case ends in [return]) propagates, as it would for
@@ -11918,13 +12083,30 @@ and toplevel_instruction ctx i : stack -> stack * 'b =
         reject_control_holes ctx ~construct:"dispatch" ~role:"index"
           ~recovery:(Ast.Int "0") index
       in
+      (* A keyed bracket lowers through the table its keys denote, while its
+         type-check lowering uses the written labels so every label is checked
+         once and gaps do not duplicate default references. *)
+      let cases, check_cases =
+        match keys with
+        | None -> (cases, cases)
+        | Some keys ->
+            (resolve_dispatch_keys ctx ~default keys, List.map snd keys)
+      in
       let lowered =
-        Ast_utils.lower_dispatch ~block_info:i.info ~index ~cases ~default ~arms
+        Ast_utils.lower_dispatch ~block_info:i.info ~index ~cases:check_cases
+          ~default ~arms
       in
       let* typed, _ = block_contents ctx [||] lowered in
       let index', arms' = rebuild_dispatch typed arms in
       return_statement i
-        (Dispatch { index = index'; cases; default; arms = arms' })
+        (Dispatch
+           {
+             index = index';
+             cases;
+             keys = written_keys ctx keys cases default;
+             default;
+             arms = arms';
+           })
         [||]
   | Match { scrutinee; arms; default } ->
       (* As a statement, type-check the lowering (see [Ast_utils.lower_match]) in
@@ -12946,6 +13128,32 @@ let check_type_definitions ctx =
             if not (valid_subtype && descriptor_ok && describes_ok) then
               Error.invalid_subtype ctx.diagnostics ~location sup)
 
+(* The value of the initializer [i] of an immutable [i32] global, when the typer
+   can evaluate it: a literal, a global in [ctx.global_values], or [+], [-] or
+   [*] of them, which wrap as the instructions do. *)
+let rec constant_i32 ctx (i : _ instr) =
+  let literal n =
+    try Some (Wax_utils.Number_parsing.int32 n) with Failure _ -> None
+  in
+  match i.desc with
+  | Int n -> literal n
+  | Char c -> Some (Int32.of_int (Uchar.to_int c))
+  | UnOp ({ desc = Pos; _ }, e) | Cast (e, Ascribed _) -> constant_i32 ctx e
+  | UnOp ({ desc = Neg; _ }, { desc = Int n; _ }) ->
+      Option.map Int32.neg (literal n)
+  | Get x -> Hashtbl.find_opt ctx.global_values x.desc
+  | BinOp ({ desc = (Add | Sub | Mul) as op; _ }, a, b) -> (
+      match (constant_i32 ctx a, constant_i32 ctx b) with
+      | Some a, Some b ->
+          Some
+            ((match op with
+             | Add -> Int32.add
+             | Sub -> Int32.sub
+             | _ -> Int32.mul)
+               a b)
+      | _ -> None)
+  | _ -> None
+
 (* Check that [i] is a constant expression. The recursion returns whether the
    SUBTREE already reported a violation: an enclosing construct whose own shape
    test fails only because a nested offender was already reported (a
@@ -13307,6 +13515,7 @@ let rec globals ctx fields =
           in
           After { field with desc = Table { t with init } }
       | Global ({ name; mut; typ; def; _ } as g) ->
+          let fresh = Option.is_none (Tbl.find_no_mark ctx.globals name) in
           let typ, def' =
             match typ with
             | Some annot -> (
@@ -13385,6 +13594,13 @@ let rec globals ctx fields =
                 (declared_alias (expression_type ctx def'), def')
           in
           check_constant_instruction ctx def';
+          (if fresh && not mut then
+             match Tbl.find_no_mark ctx.globals name with
+             | Some (_, Some { internal = I32; _ }) ->
+                 Option.iter
+                   (Hashtbl.replace ctx.global_values name.desc)
+                   (constant_i32 ctx def')
+             | _ -> ());
           After { field with desc = Global { g with typ; def = def' } }
       | Conditional { then_fields; else_fields; _ } ->
           (* Only the branch this run selects is typed; the other is a
@@ -13906,7 +14122,8 @@ let conditional_alias_variants fields =
    conditional alias of one, if any), an inferred declaration (the type it is
    declared with, printed), an instruction whose type immediate the lowering
    takes from a type the code does not write (that immediate), the receiver of
-   a struct or array access (its type, with that type's supertypes). *)
+   a struct or array access (its type, with that type's supertypes), the jump
+   table of a keyed [dispatch] or [br_table] (its labels, in index order). *)
 type configuration_form =
   | Literal_form of ident option * string list
   | Cast_form of ident * string list
@@ -13915,6 +14132,7 @@ type configuration_form =
   | Declaration_form of declaration * (string * declared_ref option) list
   | Immediate_form of immediate * string list
   | Receiver_form of (string * string list) list
+  | Table_form of string * string list
 
 (* A declaration whose type the lowering takes from the one it is inferred
    with: an omitted block result, unannotated locals or global, the result of
@@ -14204,11 +14422,30 @@ let record_configuration_forms ctx tbl typed_fields =
             Operation_form ((if a' = None then a else a'), union shape seen)
         | _ -> Operation_form (a, [ shape ]))
   in
+  (* The jump table of a keyed bracket, [labels] in index order, reported at
+     the bracket, from the first key to the default. *)
+  let keyed_table l construct (key : dispatch_key) labels (default : ident) =
+    let t = String.concat " " (List.map (fun (c : ident) -> c.desc) labels) in
+    let first = match key with Key_int n -> n.info | Key_global x -> x.info in
+    let at = { first with loc_end = default.info.loc_end } in
+    add ~at ~kind:"table" l (function
+      | Some (Table_form (c, seen)) -> Table_form (c, union t seen)
+      | _ -> Table_form (construct, [ t ]))
+  in
   Ast_utils.iter_module_instr
     (fun (i : _ instr) ->
       let l = snd i.info in
       match (i.desc, fst i.info) with
       | (Int _ | Float _ | Null), [| cell |] -> typed_by l cell
+      (* A branch this run does not select holds the bracket as parsed, with
+         no table yet: only a resolved one is a form. *)
+      | ( Dispatch
+            { keys = Some ((key, _) :: _); cases = _ :: _ as cases; default; _ },
+          _ ) ->
+          keyed_table l "dispatch" key cases default
+      | Br_table ((_ :: _ :: _ as labels), Some ((key, _) :: _), _), _ ->
+          let default = List.hd (List.rev labels) in
+          keyed_table l "br_table" key labels default
       (* A negative literal is reported whole, [-1] rather than [1]. *)
       | UnOp ({ desc = Neg; _ }, ({ desc = Int _ | Float _; _ } as lit)), _ -> (
           match fst lit.info with
@@ -14471,7 +14708,8 @@ let report_configuration_forms diagnostics tbl =
     | Operation_form (_, _ :: _ :: _)
     | Literal_form (_, _ :: _ :: _)
     | Cast_form (_, _ :: _ :: _)
-    | Immediate_form (_, _ :: _ :: _) ->
+    | Immediate_form (_, _ :: _ :: _)
+    | Table_form (_, _ :: _ :: _) ->
         true
     | Declaration_form (_, (_ :: _ :: _ as seen)) ->
         declaration_choice seen = None
@@ -14481,7 +14719,7 @@ let report_configuration_forms diagnostics tbl =
           seen
     | Receiver_form seen -> receiver_choice seen = None
     | Literal_form _ | Cast_form _ | Operation_form _ | Declaration_form _
-    | Immediate_form _ ->
+    | Immediate_form _ | Table_form _ ->
         false
   in
   (* A declaration takes its type from what it contains: one of those that has
@@ -14499,7 +14737,9 @@ let report_configuration_forms diagnostics tbl =
       match form with
       | Operation_form _ | Literal_form _ -> not (covered l)
       | Declaration_form _ -> not (contains_conflict l)
-      | Cast_form _ | Field_form _ | Immediate_form _ | Receiver_form _ -> true)
+      | Cast_form _ | Field_form _ | Immediate_form _ | Receiver_form _
+      | Table_form _ ->
+          true)
   |> List.iter (fun ((location : location), form) ->
       match form with
       | Operation_form (a, _ :: _ :: _) ->
@@ -14533,8 +14773,11 @@ let report_configuration_forms diagnostics tbl =
       | Receiver_form seen when receiver_choice seen = None ->
           Error.configuration_dependent_immediate diagnostics ~location
             `Receiver
+      | Table_form (construct, _ :: _ :: _) ->
+          Error.configuration_dependent_table diagnostics ~location construct
       | Literal_form _ | Cast_form _ | Field_form _ | Operation_form _
-      | Declaration_form _ | Immediate_form _ | Receiver_form _ ->
+      | Declaration_form _ | Immediate_form _ | Receiver_form _ | Table_form _
+        ->
           ())
 
 (*** Type-checking a configuration ***)
@@ -14659,6 +14902,7 @@ let type_configuration ?(warn_unused = false) ?(build = true) ?forms
       import_globals =
         Tbl.make ~hover:hover_of_global ~current namespace "global";
       assigned_globals = Hashtbl.create 16;
+      global_values = Hashtbl.create 16;
       cast_traps_reported = Hashtbl.create 16;
       canonical_type_references = ref [];
       origin = current;

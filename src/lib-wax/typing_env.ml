@@ -332,6 +332,11 @@ type module_context = {
          conditional branches. Deliberately not filtered by reachability:
          rewriting a [let] that only a dead function assigns into a [const] would
          not type-check, so a textual assignment is enough to keep the [mut]. *)
+  global_values : (string, int32) Hashtbl.t;
+      (* The value of each immutable [i32] global whose initializer is a
+         constant the typer can evaluate (a literal, another such global, or
+         [+]/[-]/[*] of them), by name, in this configuration: what a keyed
+         [dispatch] or [br_table] bracket resolves a constant key to. *)
   cast_traps_reported : (int * int, unit) Hashtbl.t;
       (* Source spans (byte offsets) of the casts already found to trap on every
          value, so a cast whose OPERAND always traps is not reported as well: its
