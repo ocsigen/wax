@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-76d843da.js";
+            window.path_to_searchindex_js = "searchindex-3cee2368.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-15e75985.js"></script>
@@ -434,8 +434,10 @@ the inner cast.</p>
 <p><code>eager-select</code> (group <code>correctness</code>): a trapping or effectful
 operation in a branch of a <code>?:</code> (which compiles to a <code>select</code>,
 evaluating both branches unconditionally), so it runs even when the
-condition selects the other branch. Shown by default. On Wasm input
-the check covers a folded <code>select</code> (its value operands are distinct
+condition selects the other branch; or a <code>?:</code> condition whose side
+effects interact with a branch (because <code>select</code> evaluates both
+branches before the condition). Shown by default. On Wasm input the
+check covers a folded <code>select</code>’s value operands (they are distinct
 subtrees); an unfolded <code>select</code> is not flagged.</p>
 </li>
 <li>
@@ -463,10 +465,12 @@ back to, so its body runs only once. Reported in place of
 both. Shown by default.</p>
 </li>
 <li>
-<p><code>call-order</code> (group <code>correctness</code>): a call through a function
-reference, a table or a continuation, where the reference, table
-index or continuation has a side effect and an argument has one too
-or may trap. WebAssembly evaluates the arguments first, so
+<p><code>call-order</code> (group <code>correctness</code>): an expression evaluated after an
+operand written to its right — a function reference, table index or
+continuation in a call, a descriptor in <code>{descriptor(d)| …}</code> or
+<code>br_on_cast</code>/<code>br_on_cast_fail</code>, or a struct field written out of
+declared order — where the late expression has a side effect and the
+earlier-evaluated operand has one too or may trap. For example,
 <code>pick()(arg())</code> calls <code>arg</code> before <code>pick</code>. Shown by default.
 Wax-only.</p>
 </li>

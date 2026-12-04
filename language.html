@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-76d843da.js";
+            window.path_to_searchindex_js = "searchindex-3cee2368.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-15e75985.js"></script>
@@ -416,6 +416,11 @@ x /u y      <span class="hljs-comment">// Divide unsigned (integer)</span>
 x %s y      <span class="hljs-comment">// Remainder signed</span>
 x %u y      <span class="hljs-comment">// Remainder unsigned</span></span></pre>
 
+<p>The <code>s</code>/<code>u</code> suffixes are part of the operator token and are lexed greedily
+(here, for <code>&gt;&gt;s</code>/<code>&gt;&gt;u</code>, and for the signed/unsigned comparisons below). Put a
+space after a bare <code>/</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, or <code>&gt;=</code> when the right operand starts
+with <code>s</code> or <code>u</code>: <code>x / scale</code> and <code>x &lt; sum</code> parse as intended, whereas
+<code>x /scale</code> and <code>x &lt;sum</code> lex as <code>x /s cale</code> and <code>x &lt;s um</code>.</p>
 <h3 id="bitwise"><a class="header" href="#bitwise">Bitwise</a></h3>
 <pre class="wax-highlight"><span class="hljs wax-code">x &amp; y       <span class="hljs-comment">// And</span>
 x | y       <span class="hljs-comment">// Or</span>
@@ -604,17 +609,46 @@ already has, or to a supertype of it, still runs a check; the
 
 <p>This maps directly to Wasm’s <code>select</code> instruction.</p>
 <blockquote>
-<p><strong>⚠ Warning: both branches are always evaluated.</strong> Unlike the <code>?:</code> (or
-<code>if</code>/<code>else</code> expression) of most languages, this operator is <em>not</em> lazy: it
-compiles to a <code>select</code>, which computes <em>both</em> <code>val_true</code> and <code>val_false</code>
-before choosing between them. So <code>cond ? 1 /s x : 0</code> still divides by <code>x</code>
-even when <code>cond</code> is false (trapping if <code>x</code> is <code>0</code>), and <code>cond ? f() : g()</code>
-calls <em>both</em> <code>f</code> and <code>g</code>. When a branch may trap or has a side effect, use an
-<a href="#if-expressions"><code>if</code> expression</a> instead: it evaluates only the chosen
-branch. The
+<p><strong>⚠ Warning: both branches are always evaluated, and before <code>cond</code>.</strong> Unlike
+the <code>?:</code> (or <code>if</code>/<code>else</code> expression) of most languages, this operator is <em>not</em>
+lazy: it compiles to a <code>select</code>, which evaluates <code>val_true</code>, then <code>val_false</code>,
+and <strong><code>cond</code> last</strong> before choosing between them. So <code>cond ? 1 /s x : 0</code>
+still divides by <code>x</code> even when <code>cond</code> is false (trapping if <code>x</code> is <code>0</code>),
+<code>f() ? g() : h()</code> calls <code>g()</code>, then <code>h()</code>, then <code>f()</code>, and <code>(x := 1) ? x : 2</code>
+reads <code>x</code> before assigning <code>1</code>. When a branch may trap or has a side effect,
+or when <code>cond</code>’s side effects interact with the branches, use an
+<a href="#if-expressions"><code>if</code> expression</a> instead: it evaluates <code>cond</code> first and only
+runs the chosen branch. The
 <a href="cli.html"><code>eager-select</code> lint</a> (in the <code>correctness</code> group, on by default)
-flags a trapping or effectful operation in a <code>?:</code> branch.</p>
+flags both trapping/effectful branches and conditions whose side effects
+interact with a branch.</p>
 </blockquote>
+<h3 id="evaluation-order"><a class="header" href="#evaluation-order">Evaluation Order</a></h3>
+<p>Operands compile directly in WebAssembly’s operand stack order, without
+introducing temporary locals. For almost every expression that is left-to-right
+as written. The constructs whose evaluation order differs from reading order
+are:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Wax syntax</th><th>Evaluation order</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cond ? a : b</code></td><td><code>a</code>, <code>b</code>, then <strong><code>cond</code> last</strong></td></tr>
+<tr><td><code>f(args)</code> (indirect call, <code>call_ref</code>)</td><td><code>args</code>, then <strong><code>f</code> last</strong></td></tr>
+<tr><td><code>(t[i] as &amp;?ft)(args)</code> (<code>call_indirect</code>)</td><td><code>args</code>, then <strong><code>i</code> last</strong></td></tr>
+<tr><td><code>c.resume(args)</code>, <code>c.resume_throw(…)</code>, <code>c.resume_throw_ref(…)</code>, <code>c.switch(args, tag: t)</code></td><td><code>args</code>, then <strong><code>c</code> last</strong></td></tr>
+<tr><td><code>{ f1: e1, f2: e2 }</code></td><td>the struct type’s <strong>declared field order</strong></td></tr>
+<tr><td><code>{ descriptor(d) | f1: e1, f2: e2 }</code></td><td>fields (in declared order), then <strong><code>d</code> last</strong></td></tr>
+<tr><td><code>br_on_cast 'l descriptor(d) val</code>, <code>br_on_cast_fail 'l descriptor(d) val</code></td><td><code>val</code>, then <strong><code>d</code> last</strong></td></tr>
+</tbody>
+</table>
+</div>
+<p>If the order between two operands matters, compute the earlier one first and
+bind it with <code>let</code>. This same evaluation order governs <a href="#holes">holes</a>: a hole
+in a late-evaluated position cannot follow an explicit operand evaluated before
+it. The default-on <a href="cli.html"><code>eager-select</code></a> and <a href="cli.html"><code>call-order</code></a> warnings
+flag the cases where side effects or traps make these reorderings observable.</p>
 <h2 id="control-flow"><a class="header" href="#control-flow">Control Flow</a></h2>
 <p>Statements are separated by <code>;</code>. The final <code>;</code> of a block is optional: a
 block’s last statement may omit it. Unlike Rust, writing that trailing <code>;</code> does
@@ -1056,7 +1090,8 @@ cast is checked when it runs:</p>
 
 <p>The arguments are evaluated before the function reference, because WebAssembly
 takes the reference last: in <code>pick()(arg())</code>, <code>arg()</code> runs first. Likewise, a
-call through a table evaluates the arguments before the table index.</p>
+call through a table evaluates the arguments before the table index (see
+<a href="#evaluation-order">Evaluation Order</a>).</p>
 <h2 id="imports-and-exports"><a class="header" href="#imports-and-exports">Imports and Exports</a></h2>
 <p>A module talks to its host through imports and exports.</p>
 <p><strong>Export</strong> a definition under a name with <code>#[export = "name"]</code>. It applies to
@@ -1210,7 +1245,8 @@ given when the field set is ambiguous (several types share it) or absent (a
 <code>{..}</code> default with no fields).</p>
 <p>A field written as a bare name is <strong>punned</strong> to the like-named local or global:
 <code>{x}</code> is shorthand for <code>{x: x}</code>. Punned and explicit fields mix freely, in any
-order:</p>
+order; field expressions are always evaluated in the struct type’s declared
+field order (see <a href="#evaluation-order">Evaluation Order</a>):</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">fn</span> <span class="hljs-title">make</span>(x: <span class="hljs-type">i32</span>, y: <span class="hljs-type">i32</span>) -&gt; &amp;<span class="hljs-type">point</span> {
     {x, y: y + <span class="hljs-number">1</span>};              <span class="hljs-comment">// same as {x: x, y: y + 1}</span>
 }</span></pre>
@@ -1345,14 +1381,16 @@ group:</p>
     o.<span class="hljs-variable">descriptor</span>;                <span class="hljs-comment">// read the descriptor back</span>
 }</span></pre>
 
-<p>Construction takes the descriptor as an <strong>exact</strong> reference (<code>&amp;!obj_desc</code>).
+<p>Construction takes the descriptor as an <strong>exact</strong> reference (<code>&amp;!obj_desc</code>),
+evaluated <em>after</em> the field expressions (which run in declared field order).
 Reading <code>.descriptor</code> gives an <code>&amp;obj_desc</code>, or the exact <code>&amp;!obj_desc</code> when the
 value’s own type is exact. A descriptor-based cast checks that a reference’s
 descriptor is a given one: <code>o as descriptor(d)</code>, or <code>as ?descriptor(d)</code> to allow
 null. The <a href="#labels-and-branches"><code>br_on_cast</code> and <code>br_on_cast_fail</code></a> branches
 accept the same <code>descriptor(d)</code> operand in place of a type
 (<code>br_on_cast 'l descriptor(d) val</code>, with an optional <code>?</code> for the nullable form),
-branching on that descriptor check. The reciprocity, finality and rec-group
+branching on that descriptor check; here <code>val</code> is evaluated before <code>d</code> (see
+<a href="#evaluation-order">Evaluation Order</a>). The reciprocity, finality and rec-group
 rules the two types must satisfy are listed under
 <a href="correspondence/types.html#custom-descriptors">Types → Custom Descriptors</a>.</p>
 <h2 id="strings"><a class="header" href="#strings">Strings</a></h2>
@@ -1396,8 +1434,9 @@ decompiles as an ordinary <a href="#arrays">array literal</a> instead.</p>
 intrinsics with the lane shape baked into the name: the Wax name is the
 WebAssembly mnemonic with the leading shape moved to the end, so <code>i32x4.add</code>
 becomes <code>add_i32x4</code> and <code>f32x4.splat</code> becomes <code>splat_f32x4</code>. Signed/unsigned
-variants keep their <code>_s</code>/<code>_u</code> suffix, and constant lane immediates (lane and
-shuffle indices) come first in the argument list.</p>
+variants keep their <code>_s</code>/<code>_u</code> suffix; a lane index (for <code>extract_lane</code> /
+<code>replace_lane</code>) comes first in the argument list, while <code>shuffle_i8x16</code> takes
+the second vector followed by <code>lanes: [l0, …, l15]</code>.</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">fn</span> <span class="hljs-title">scale</span>(v: <span class="hljs-type">v128</span>, k: <span class="hljs-type">i32</span>) -&gt; <span class="hljs-type">v128</span> {
     v.<span class="hljs-title">add_i32x4</span>(k.<span class="hljs-title">splat_i32x4</span>());     <span class="hljs-comment">// i32x4.add of v and (i32x4.splat k)</span>
 }
@@ -1664,7 +1703,7 @@ the <code>resume</code> that drives things enables it with a <code>t -&gt; switc
 handler list.</p>
 <p>The receiver of these methods compiles <em>last</em>: operands compile in the
 instruction’s stack order, which for continuations — as for <code>call_ref</code> — puts
-the receiver after the arguments.</p>
+the receiver after the arguments (see <a href="#evaluation-order">Evaluation Order</a>).</p>
 <h2 id="holes"><a class="header" href="#holes">Holes</a></h2>
 <p>A hole (<code>_</code>) is a placeholder for a value that an <strong>earlier statement in the
 same sequence</strong> has left on WebAssembly’s implicit operand stack. It is the
@@ -1692,7 +1731,7 @@ operand:</p>
 }</span></pre>
 
 <p><strong>Holes must come first.</strong> Within an expression, every hole must precede (in
-evaluation order) any explicit value-producing operand. Once a non-hole operand
+<a href="#evaluation-order">evaluation order</a>) any explicit value-producing operand. Once a non-hole operand
 appears, no further holes may follow it. Explicit operands <em>after</em> all the holes
 are fine:</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">fn</span> <span class="hljs-title">ok</span>() -&gt; <span class="hljs-type">i32</span> {
