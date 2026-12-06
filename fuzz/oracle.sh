@@ -536,20 +536,22 @@ esac
 
 # ---- 2b. Diagnostics shape: a rejection never repeats a diagnostic. ----
 # Each diagnostic must be reported once, by the pass that owns it — a repeated
-# line (same location + severity + message in `--error-format short`) means two
+# line (same full span + severity + message in `--error-format json`) means two
 # passes resolved and reported the same broken construct (the duplicate-report
-# class the validator's `muted` pre-pass discipline exists to prevent). Exact
-# line equality: two like errors at different locations stay distinct. Only
-# LOCATED lines (file:line:col:) are compared — a location-less diagnostic (a
-# binary-input entity with no source span) renders identically for distinct
-# entities, so its repeats are not duplicate reports.
+# class the validator's `muted` pre-pass discipline exists to prevent). JSON
+# rather than `short` so nested left-associative expressions that share a start
+# position (`x as &t as &t`, `a.f(x).g(y)`) stay distinct by their end column.
+# Only LOCATED diagnostics (`"startLine":1+`, excluding `Lexing.dummy_pos` at
+# line 0) are compared — a location-less diagnostic (a binary-input entity with
+# no source span) renders identically for distinct entities, so its repeats are
+# not duplicate reports.
 if [ "$verdict" = rejected ]; then
-  dup="$(NO_COLOR=1 timeout -k 5 "$TIMEOUT" "$WAX" check --error-format short "$IN" 2>&1 >/dev/null \
-    | grep -E '^[^ ]+:[0-9]+:[0-9]+: ' | sort | uniq -d)"
+  dup="$(NO_COLOR=1 timeout -k 5 "$TIMEOUT" "$WAX" check --error-format json "$IN" 2>&1 >/dev/null \
+    | grep -E '"startLine":[1-9]' | sort | uniq -d)"
   if [ -n "$dup" ]; then
     finding DIAG_DUP REVIEW "$IN" \
       "duplicated diagnostic: $(head -1 <<<"$dup")" \
-      "NO_COLOR=1 $WAX check --error-format short $IN 2>&1 | sort | uniq -d"
+      "NO_COLOR=1 $WAX check --error-format json $IN 2>&1 | grep -E '\"startLine\":[1-9]' | sort | uniq -d"
   fi
 fi
 
