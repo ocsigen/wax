@@ -3248,12 +3248,20 @@ let float_bin_op ctx (i0 : _ Src.instr) sz (op : Src.float_bin_op) =
    statement. *)
 let reads_as_operand (b : _ Ast.instr) =
   match b.desc with
-  | Int _ | Float _ | Char _ | Hole | Unreachable | Nop | Let _ | Set _ | Br _
-  | Br_if _ | Br_table _ | Br_on_null _ | Br_on_non_null _ | Br_on_cast _
-  | Br_on_cast_fail _ | Br_on_cast_desc_eq _ | Br_on_cast_desc_eq_fail _
-  | Return _ | Throw _ | ThrowRef _ | Sequence _ | Labelled _ ->
+  | Int _ | Float _ | Char _ | String _ | Hole | Unreachable | Nop | Let _
+  | Set _ | Br _ | Br_if _ | Br_table _ | Br_on_null _ | Br_on_non_null _
+  | Br_on_cast _ | Br_on_cast_fail _ | Br_on_cast_desc_eq _
+  | Br_on_cast_desc_eq_fail _ | Return _ | TailCall _ | Throw _ | ThrowRef _
+  | Sequence _ | Labelled _ | If_annotation _ ->
       false
-  | _ -> true
+  | Block _ | Loop _ | While _ | If _ | TryTable _ | Try _ | TryCatch _
+  | Dispatch _ | Match _ | Null | Get _ | Path _ | Tee _ | Call _ | Cast _
+  | CastDesc _ | Test _ | NonNull _ | Struct _ | StructDefault _ | StructDesc _
+  | StructDefaultDesc _ | StructGet _ | GetDescriptor _ | StructSet _ | Array _
+  | ArrayDefault _ | ArrayFixed _ | ArraySegment _ | ArrayGet _ | ArraySet _
+  | BinOp _ | UnOp _ | ContNew _ | ContBind _ | Suspend _ | Resume _
+  | ResumeThrow _ | ResumeThrowRef _ | Switch _ | On _ | Select _ ->
+      true
 
 (* The operator an [if] is shown as: [a && b] for [if a => i32 { b } else { 0 }]
    and [a || b] for [if a => i32 { 1 } else { b }] (see {!Ast.logical}). Only an

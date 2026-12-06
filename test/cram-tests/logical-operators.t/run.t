@@ -158,3 +158,37 @@ The operands are `i32` conditions:
     ·                                    ^
   3 │ 
   [128]
+
+A tail call (`become`) is a statement, not an expression, so an `if` with a
+`return_call` branch stays an `if` rather than becoming `&&` or `||`:
+
+  $ cat > tail.wat <<'WAT'
+  > (module
+  >   (func $f (param $x i32) (result i32) (local.get $x))
+  >   (func $tail_or (export "tail_or") (param $x i32) (param $y i32) (result i32)
+  >     (if (result i32) (local.get $x) (then (i32.const 1)) (else (return_call $f (local.get $y)))))
+  >   (func $tail_and (export "tail_and") (param $x i32) (param $y i32) (result i32)
+  >     (if (result i32) (local.get $x) (then (return_call $f (local.get $y))) (else (i32.const 0)))))
+  > WAT
+  $ wax -f wax tail.wat -o tail.wax
+  $ cat tail.wax
+  fn f(x: i32) -> i32 {
+      x;
+  }
+  #[export]
+  fn tail_or(x: i32, y: i32) -> i32 {
+      if x {
+          1;
+      } else {
+          become f(y);
+      }
+  }
+  #[export]
+  fn tail_and(x: i32, y: i32) -> i32 {
+      if x {
+          become f(y);
+      } else {
+          0;
+      }
+  }
+  $ wax -f wasm tail.wax -o tail.wasm
