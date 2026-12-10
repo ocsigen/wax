@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-f15b316c.js";
+            window.path_to_searchindex_js = "searchindex-e16847d4.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-15e75985.js"></script>
@@ -451,14 +451,6 @@ a quick-fix <code>edit</code> that wraps the tighter-binding sub-expression in
 parentheses.</p>
 </li>
 <li>
-<p><code>arm-fallthrough</code> (group <code>correctness</code>): an arm of a <code>match</code> or <code>try</code>
-that can finish, and so runs on into the code of the next arm. Only
-reported when that is certain from the arm’s shape, and, for a
-<code>try</code>, when the next arm takes no payload: passing a payload on to
-the next arm is the intended use. An empty arm is how two cases share
-a body and is not reported. Shown by default. Wax-only.</p>
-</li>
-<li>
 <p><code>loop-runs-once</code> (group <code>correctness</code>): a <code>loop</code> that nothing branches
 back to, so its body runs only once. Reported in place of
 <code>unused-label</code> for a labelled loop; a label starting with <code>_</code> silences
@@ -581,7 +573,7 @@ text input; the <code>unused</code>/<code>correctness</code> lints are turned on
 when converting a Wasm module to Wax.</li>
 <li>Almost all of these lints apply to WebAssembly text/binary input as well
 as Wax: the Wasm validator runs the same checks, so <code>wax check foo.wat</code>
-reports them. (The exceptions are <code>precedence</code>, <code>arm-fallthrough</code>,
+reports them. (The exceptions are <code>precedence</code>,
 <code>call-order</code>, <code>bitwise-condition</code> and <code>upcast</code>, which are about Wax
 syntax and so Wax-only, and <code>eager-select</code>, whose Wasm side covers only
 a folded <code>select</code>.) On Wasm input <code>unused-result</code> covers discarding a constant or

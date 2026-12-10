@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-f15b316c.js";
+            window.path_to_searchindex_js = "../searchindex-e16847d4.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-15e75985.js"></script>
@@ -485,31 +485,44 @@ spellings of a lower-level <em>shape</em>, so they lower to that shape and are
 <em>recovered</em> from it on decompilation (both round-trip through the binary). See
 the language guide for the surface syntax: <a href="../language.html#dispatch"><code>dispatch</code></a>
 and <a href="../language.html#match"><code>match</code></a>.</p>
+<p>Both have the same exit rule: an arm that reaches its end leaves the construct
+with a branch to an <em>exit block</em> around the other blocks (named by the
+construct’s label, or a readable <code>$join</code>), carrying the arm’s values, the
+construct’s result. An arm that ends in <code>fallthrough;</code> gets no branch, and so
+runs on into the next arm’s code, nor does one that ends in <code>return</code>, a branch
+or the like. The exit block is only there when something needs it: an arm that
+exits, a label, or a result type.</p>
 <p><code>dispatch</code> is a jump table. It lowers to one nested block per case with a
-<code>br_table</code> in the innermost block and the case bodies (which fall through) after
-their blocks; a <code>br_table</code> matching that dense void-switch shape decompiles back
-to <code>dispatch</code>. A keyed bracket, <code>[0 -&gt; 'zero, K -&gt; 'one, else 'big]</code>, lowers to
-the same <code>br_table</code>, whose entries the compiler works out from the keys’ values.
+<code>br_table</code> in the innermost block and the case bodies after their blocks; a
+<code>br_table</code> matching that dense void-switch shape decompiles back to <code>dispatch</code>.
+A keyed bracket, <code>[0 -&gt; 'zero, K -&gt; 'one, else 'big]</code>, lowers to the same
+<code>br_table</code>, whose entries the compiler works out from the keys’ values.
 Decompiling writes a table keyed by integer literals when most of its entries go
 to the default and the last one does not, and positional otherwise:</p>
-<pre><code>(block $big                                    dispatch x ['zero, 'one, else 'big] {
-  (block $one                                    'zero: { … }
-    (block $zero                                 'one:  { … }
-      (br_table $zero $one $big (local.get $x)))   'big:  { … }
-    … 'zero body …)                            }
-  … 'one body …)
-… 'big body …
+<pre><code>(block $join (result i32)                      dispatch x ['zero, 'one, else 'big] =&gt; i32 {
+  (block $big                                    'zero: { … }
+    (block $one                                  'one:  { … }
+      (block $zero                               'big:  { … }
+        (br_table $zero $one $big (local.get $x)))   }
+      … 'zero body … (br $join))
+    … 'one body … (br $join))
+  … 'big body …)
 </code></pre>
 <p><code>match</code> is a multi-way type test. It lowers to a ladder of blocks threading the
 scrutinee through <code>br_on_cast</code> (and <code>br_on_null</code> for a <code>null</code> arm), each branch
 delivering the narrowed value out to its arm; such a ladder decompiles back to
 <code>match</code>:</p>
-<pre><code>(block $default (block $arm_1                match v {
+<pre><code>(block $join (block $default (block $arm_1   match v {
   (block $arm (result (ref $point))            p: &amp;point =&gt; { … }
     (br_on_null $arm_1                          null      =&gt; { … }
       (br_on_cast $arm eqref (ref $point) …)))  _         =&gt; { … } }
-  … arm body …) … default …)
+  … arm body … (br $join))
+  … arm body … (br $join))
+ … default …)
 </code></pre>
+<p>The decompiler also recovers the exit block, and a branch to it that ends an
+arm disappears; an arm of a recovered construct that runs on into the next one
+gets <code>fallthrough;</code>.</p>
 <h2 id="reference-instructions"><a class="header" href="#reference-instructions">Reference Instructions</a></h2>
 <div class="table-wrapper">
 <table>
@@ -816,13 +829,13 @@ m.<span class="hljs-title">load32</span>(p, align: <span class="hljs-number">1</
 <tr><td><code>try_table ... catch_ref $tag $l ...</code></td><td><code>try { ... } catch [tag &amp; -&gt; 'l, ...]</code></td></tr>
 <tr><td><code>try_table ... catch_all $l ...</code></td><td><code>try { ... } catch [_ -&gt; 'l, ...]</code></td></tr>
 <tr><td><code>try_table ... catch_all_ref $l ...</code></td><td><code>try { ... } catch [_ &amp; -&gt; 'l, ...]</code></td></tr>
-<tr><td><code>try_table</code> + block ladder</td><td><code>try { ... } catch { tag =&gt; { ... } tag &amp; =&gt; { ... } _ =&gt; { ... } }</code></td></tr>
+<tr><td><code>try_table</code> + block ladder</td><td><code>try { ... } catch { tag(x) =&gt; { ... } tag &amp; e =&gt; { ... } _ =&gt; { ... } }</code></td></tr>
 <tr><td><code>try ... catch $tag ...</code></td><td><code>try_legacy { ... } catch { tag =&gt; { ... } ... }</code></td></tr>
 <tr><td><code>try ... catch_all ...</code></td><td><code>try_legacy { ... } catch { _ =&gt; { ... } }</code></td></tr>
 </tbody>
 </table>
 </div>
-<p>Both <code>try</code> forms compile to WebAssembly’s <code>try_table</code> instruction (the current standard): the bracket form is the raw instruction (each clause branches to a label), and the braced structured form adds one block per arm around it — each catch clause branches to its arm’s block, the arm bodies are the trailing code between the block ends (so an arm’s completion falls into the next arm), and the body’s completion escapes past all arms with a single branch carrying the try’s value. The decompiler recovers the structured form from exactly that ladder shape (a label on the try is the join block), falling back to the bracket form for any other use of <code>try_table</code>. <code>try_legacy</code> compiles to the older <code>try</code>/<code>catch</code> instructions (deprecated but still supported for compatibility), and legacy-instruction modules decompile to it.</p>
+<p>Both <code>try</code> forms compile to WebAssembly’s <code>try_table</code> instruction (the current standard): the bracket form is the raw instruction (each clause branches to a label), and the braced structured form adds one block per arm around it, inside a join block: each catch clause branches to its arm’s block, the arm bodies are the trailing code between the block ends, each ending in a branch to the join block carrying the try’s value (unless it ends in <code>fallthrough;</code> and runs on into the next arm, or does not reach its end), and the body’s completion escapes past all arms with a single branch carrying the try’s value. The decompiler recovers the structured form from exactly that ladder shape (a label on the try is the join block), falling back to the bracket form for any other use of <code>try_table</code>. <code>try_legacy</code> compiles to the older <code>try</code>/<code>catch</code> instructions (deprecated but still supported for compatibility), and legacy-instruction modules decompile to it.</p>
 <h2 id="stack-switching-instructions"><a class="header" href="#stack-switching-instructions">Stack Switching Instructions</a></h2>
 <p>These correspond to the WebAssembly <a href="https://github.com/WebAssembly/stack-switching">stack-switching proposal</a>. A continuation type is declared with <code>type k = cont ft;</code> (see <a href="types.html">Types</a>); <code>&lt;k&gt;</code> and <code>&lt;tag&gt;</code> below are the names of a continuation type and a tag respectively.</p>
 <p>The resume family and <code>switch</code> are methods on the continuation reference <code>c</code>; <code>cont.new</code> and <code>cont.bind</code> are the <code>T::new</code> / <code>T::bind</code> constructors of the declared continuation type (the <code>T::</code> namespace constructs a <code>&amp;T</code>). The type immediates are not written: the <code>$k</code> of <code>resume</code>/<code>resume_throw</code>/<code>resume_throw_ref</code>/<code>switch</code>, and the <em>source</em> type of <code>bind</code>, are inferred from the static type of the continuation expression, exactly as <code>call_ref</code>’s type immediate comes from the callee’s — so the receiver must have a <em>declared</em> continuation type (an abstract <code>&amp;cont</code> is rejected; a cast can never narrow a continuation, so give the value its precise type where it is introduced). An identity/upcast ascription <code>(c : &amp;k0).resume(x)</code> selects the supertype’s immediate (<code>resume $k0</code>) and emits no instruction; decompilation inserts exactly this ascription when an instruction’s type immediate is a strict supertype of its continuation operand’s own type, so the immediate survives the round trip.</p>

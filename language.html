@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-f15b316c.js";
+            window.path_to_searchindex_js = "searchindex-e16847d4.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-15e75985.js"></script>
@@ -925,11 +925,11 @@ WebAssembly encoding.</p>
 table. A bracket maps an index to a case label (with an <code>else</code> default for an
 out-of-range index), and each arm gives that case’s body:</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">fn</span> <span class="hljs-title">classify</span>(x: <span class="hljs-type">i32</span>) -&gt; <span class="hljs-type">i32</span> {
-    <span class="hljs-keyword">dispatch</span> x [<span class="hljs-symbol">'zero</span>, <span class="hljs-symbol">'one</span>, <span class="hljs-symbol">'two</span>, <span class="hljs-keyword">else</span> <span class="hljs-symbol">'big</span>] {
-        <span class="hljs-symbol">'zero</span>: { <span class="hljs-keyword">return</span> <span class="hljs-number">10</span>; }
-        <span class="hljs-symbol">'one</span>:  { <span class="hljs-keyword">return</span> <span class="hljs-number">20</span>; }
-        <span class="hljs-symbol">'two</span>:  { <span class="hljs-keyword">return</span> <span class="hljs-number">30</span>; }
-        <span class="hljs-symbol">'big</span>:  { <span class="hljs-keyword">return</span> <span class="hljs-number">99</span>; }
+    <span class="hljs-keyword">dispatch</span> x [<span class="hljs-symbol">'zero</span>, <span class="hljs-symbol">'one</span>, <span class="hljs-symbol">'two</span>, <span class="hljs-keyword">else</span> <span class="hljs-symbol">'big</span>] =&gt; <span class="hljs-type">i32</span> {
+        <span class="hljs-symbol">'zero</span>: { <span class="hljs-number">10</span>; }
+        <span class="hljs-symbol">'one</span>:  { <span class="hljs-number">20</span>; }
+        <span class="hljs-symbol">'two</span>:  { <span class="hljs-number">30</span>; }
+        <span class="hljs-symbol">'big</span>:  { <span class="hljs-number">99</span>; }
     }
 }</span></pre>
 
@@ -971,24 +971,41 @@ writes a table keyed by integer literals when most of its entries go to the
 default, as <code>[0 -&gt; 'a, 7 -&gt; 'b, else 'd]</code> reads better than six <code>'d</code> in a row.
 It keeps the positional form when the last entry goes to the default, since the
 keyed form would leave that entry out and so shorten the table.</p>
-<p><code>dispatch</code> lowers to one nested block per case, with the <code>br_table</code> in the
-innermost block and each case body just after its block. As in a C <code>switch</code>,
-cases <strong>fall through</strong>: reaching a case runs its body and then falls into the
-<em>next</em> arm listed, unless it branches away first. The arms may be listed in
-any order: that order is the fall-through order, while the bracket alone
-decides which arm each index reaches. The example above gives each case its
-own result via <code>return</code>; to break out instead, branch to an enclosing label:</p>
-<pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">let</span> r: <span class="hljs-type">i32</span>;
-<span class="hljs-symbol">'done</span>: <span class="hljs-keyword">do</span> {
-    <span class="hljs-keyword">dispatch</span> x [<span class="hljs-symbol">'zero</span>, <span class="hljs-symbol">'one</span>, <span class="hljs-keyword">else</span> <span class="hljs-symbol">'two</span>] {
-        <span class="hljs-symbol">'zero</span>: { r = <span class="hljs-number">10</span>; <span class="hljs-keyword">br</span> <span class="hljs-symbol">'done</span>; }
-        <span class="hljs-symbol">'one</span>:  { r = <span class="hljs-number">20</span>; <span class="hljs-keyword">br</span> <span class="hljs-symbol">'done</span>; }
-        <span class="hljs-symbol">'two</span>:  { r = <span class="hljs-number">30</span>; }
+<p>An arm that reaches its end <strong>leaves the <code>dispatch</code></strong>, like a branch of an <code>if</code>,
+and the values it leaves are the <code>dispatch</code>’s result. As for <code>if</code>, the result
+type is written <code>=&gt; &lt;type&gt;</code>, here after the bracket, and may be omitted and
+inferred: from the arms or from the surrounding context, as in
+<code>let r = dispatch x [ … ] { … };</code>. An arm that never reaches its end, because
+it ends in <code>return</code>, a branch elsewhere, <code>throw</code> or the like, simply leaves
+that way. A label in front names the end of the <code>dispatch</code>, so that
+<code>br 'l v</code> leaves it from anywhere inside an arm with the value <code>v</code>, as for a
+labelled <code>if</code>.</p>
+<p>To run on into the next arm listed instead, as the cases of a C <code>switch</code> do,
+end an arm with <code>fallthrough;</code>. Here each arm adds one more byte to <code>w</code>:</p>
+<pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">type</span> <span class="hljs-type">bytes</span> = [<span class="hljs-keyword">mut</span> <span class="hljs-type">i8</span>];
+
+<span class="hljs-keyword">fn</span> <span class="hljs-title">tail</span>(s: &amp;<span class="hljs-type">bytes</span>, i: <span class="hljs-type">i32</span>, len: <span class="hljs-type">i32</span>) -&gt; <span class="hljs-type">i32</span> {
+    <span class="hljs-keyword">let</span> w = <span class="hljs-number">0</span>;
+    <span class="hljs-keyword">dispatch</span> (len &amp; <span class="hljs-number">3</span>) [<span class="hljs-symbol">'zero</span>, <span class="hljs-symbol">'one</span>, <span class="hljs-symbol">'two</span>, <span class="hljs-keyword">else</span> <span class="hljs-symbol">'three</span>] {
+        <span class="hljs-symbol">'three</span>: { w = s[i + <span class="hljs-number">2</span>] <span class="hljs-keyword">as</span> <span class="hljs-type">i32_u</span> &lt;&lt; <span class="hljs-number">16</span>; <span class="hljs-keyword">fallthrough</span>; }
+        <span class="hljs-symbol">'two</span>:   { <span class="hljs-type">w</span> |= s[i + <span class="hljs-number">1</span>] <span class="hljs-keyword">as</span> <span class="hljs-type">i32_u</span> &lt;&lt; <span class="hljs-number">8</span>; <span class="hljs-keyword">fallthrough</span>; }
+        <span class="hljs-symbol">'one</span>:   { <span class="hljs-type">w</span> |= s[i] <span class="hljs-keyword">as</span> <span class="hljs-type">i32_u</span>; <span class="hljs-keyword">fallthrough</span>; }
+        <span class="hljs-symbol">'zero</span>:  {}
     }
+    w;
 }</span></pre>
 
-<p>This is the shape compilers emit for a dense switch, so decompiling WAT/Wasm to
-Wax recovers <code>dispatch</code> from it (and a Wax <code>dispatch</code> round-trips through the
+<p><code>fallthrough;</code> is only allowed as the last statement of an arm, and not in the
+last arm. The arms may be listed in any order: that is the order
+<code>fallthrough;</code> follows, while the bracket alone decides which arm each index
+reaches.</p>
+<p><code>dispatch</code> lowers to one nested block per case, with the <code>br_table</code> in the
+innermost block and each case body just after its block, all inside an exit
+block. An arm that reaches its end without <code>fallthrough;</code> ends in a branch to
+that exit block. The exit block is left out when nothing needs it: when no arm
+leaves that way and the <code>dispatch</code> has neither a label nor a result type. This
+is the shape compilers emit for a dense switch, so decompiling WAT/Wasm to Wax
+recovers <code>dispatch</code> from it (and a Wax <code>dispatch</code> round-trips through the
 binary).</p>
 <h3 id="match"><a class="header" href="#match">Match</a></h3>
 <p>A <code>match</code> is a multi-way <em>type</em> test, the readable form of the nested type-test
@@ -996,11 +1013,11 @@ ladder that hand-written GC code uses to take apart a value of some general
 reference type. Each arm tests the scrutinee against a reference type, optionally
 binding the narrowed value, and runs its body when the test succeeds:</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">fn</span> <span class="hljs-title">classify</span>(v: &amp;?<span class="hljs-type">eq</span>) -&gt; <span class="hljs-type">i32</span> {
-    <span class="hljs-keyword">match</span> v {
-        p: &amp;<span class="hljs-type">point</span> =&gt; { <span class="hljs-keyword">return</span> p.<span class="hljs-variable">x</span> + p.<span class="hljs-variable">y</span>; }   <span class="hljs-comment">// v is a &amp;point, bound to p</span>
-        a: &amp;<span class="hljs-type">bytes</span> =&gt; { <span class="hljs-keyword">return</span> a.<span class="hljs-title">length</span>(); }  <span class="hljs-comment">// else if v is a &amp;bytes</span>
-        <span class="hljs-literal">null</span>      =&gt; { <span class="hljs-keyword">return</span> -<span class="hljs-number">1</span>; }           <span class="hljs-comment">// else if v is null</span>
-        _         =&gt; { <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>; }            <span class="hljs-comment">// otherwise (the default)</span>
+    <span class="hljs-keyword">match</span> v =&gt; <span class="hljs-type">i32</span> {
+        p: &amp;<span class="hljs-type">point</span> =&gt; { p.<span class="hljs-variable">x</span> + p.<span class="hljs-variable">y</span>; }    <span class="hljs-comment">// v is a &amp;point, bound to p</span>
+        a: &amp;<span class="hljs-type">bytes</span> =&gt; { a.<span class="hljs-title">length</span>(); }   <span class="hljs-comment">// else if v is a &amp;bytes</span>
+        <span class="hljs-literal">null</span>      =&gt; { -<span class="hljs-number">1</span>; }           <span class="hljs-comment">// else if v is null</span>
+        _         =&gt; { <span class="hljs-number">0</span>; }            <span class="hljs-comment">// otherwise (the default)</span>
     }
 }</span></pre>
 
@@ -1008,28 +1025,27 @@ binding the narrowed value, and runs its body when the test succeeds:</p>
 test without binding. A <code>null</code> arm matches a null reference, and the required
 <code>_</code> arm (as with a <code>dispatch</code>’s <code>else</code>) is the default. The scrutinee must be a
 reference type; it is evaluated once.</p>
-<p><code>match</code> lowers to a nested ladder of blocks, one per arm plus an outer <em>escape</em>
-block. The scrutinee is threaded through a <code>br_on_cast</code> (or <code>br_on_null</code> for a
-<code>null</code> arm) chain in the innermost block; each test, on success, branches <em>out</em>
-to its arm’s block carrying the narrowed value, and the arm body follows that
-block. As with <code>dispatch</code>, an arm that completes runs on into the code of the
-arm after it, so each arm here ends with <code>return</code>; to continue after the
-<code>match</code> instead, branch to an enclosing label. The compiler reports an arm
-that certainly finishes: with an error when the next arm binds a value, which
-the arm does not provide, and otherwise with the
-<a href="cli.html#warnings"><code>arm-fallthrough</code></a> warning. When no test
-matches, the chain falls through to a <code>br</code> past all the arm bodies, and the
-default follows the escape block as trailing code, so reaching it falls through
-to whatever comes after, including the rest of the enclosing block:</p>
-<pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">let</span> r: <span class="hljs-type">i32</span>;
-<span class="hljs-symbol">'done</span>: <span class="hljs-keyword">do</span> {
-    <span class="hljs-keyword">match</span> v {
-        p: &amp;<span class="hljs-type">point</span> =&gt; { r = p.<span class="hljs-variable">x</span>; <span class="hljs-keyword">br</span> <span class="hljs-symbol">'done</span>; }
-        a: &amp;<span class="hljs-type">bytes</span> =&gt; { r = a.<span class="hljs-title">length</span>(); <span class="hljs-keyword">br</span> <span class="hljs-symbol">'done</span>; }
-        _ =&gt; { r = <span class="hljs-number">0</span>; }   <span class="hljs-comment">// also reached by a non-point, non-bytes v</span>
-    }
-}</span></pre>
+<p>As for <code>dispatch</code>, an arm that reaches its end leaves the <code>match</code>, and the
+values it leaves are the <code>match</code>’s result, of the type written <code>=&gt; &lt;type&gt;</code>
+after the scrutinee, or inferred as for an <code>if</code>:</p>
+<pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">let</span> r = <span class="hljs-keyword">match</span> v {
+    p: &amp;<span class="hljs-type">point</span> =&gt; { p.<span class="hljs-variable">x</span>; }
+    a: &amp;<span class="hljs-type">bytes</span> =&gt; { a.<span class="hljs-title">length</span>(); }
+    _ =&gt; { <span class="hljs-number">0</span>; }
+};</span></pre>
 
+<p>A label in front of <code>match</code> names its end, for <code>br 'l v</code>. An arm that ends in
+<code>fallthrough;</code> runs on into the next arm instead, which then takes the value
+the arm leaves as its own binding (<code>p</code> in <code>p: &amp;point =&gt; { … }</code>), or nothing
+before the default. The compiler reports an arm whose values do not fit.</p>
+<p><code>match</code> lowers to a nested ladder of blocks, one per arm plus an <em>escape</em>
+block, inside an exit block. The scrutinee is threaded through a <code>br_on_cast</code>
+(or <code>br_on_null</code> for a <code>null</code> arm) chain in the innermost block; each test, on
+success, branches <em>out</em> to its arm’s block carrying the narrowed value, and the
+arm body follows that block, ending in a branch to the exit block when it
+reaches its end. When no test matches, the chain branches past all the arm
+bodies to the default, which follows the escape block. As for <code>dispatch</code>, the
+exit block is left out when nothing needs it.</p>
 <p>This is the shape hand-written GC code uses, so decompiling WAT/Wasm to Wax
 recovers <code>match</code> from such a ladder, even a single type test that branches out
 and then falls through to a default (and a Wax <code>match</code> round-trips through the
@@ -1628,38 +1644,40 @@ a <code>tag &amp; =&gt; { … }</code> arm also delivers the exception reference
 the payload, and a bare <code>_ =&gt; { … }</code> (or <code>_ &amp; =&gt; { … }</code>) matches any
 exception, grammar-enforced last. Leave the catch-all out to let unmatched
 exceptions propagate.</p>
-<p>Like <code>dispatch</code> and <code>match</code>, the arms are honest trailing code in clause
-order:</p>
-<ul>
-<li>the body’s normal completion <strong>escapes past all arms</strong>, supplying the try’s
-value (one implicit branch);</li>
-<li>an arm’s completion <strong>falls into the next arm</strong> — its completion stack must
-match that arm’s entry (payload, plus <code>&amp;exn</code> for a <code>&amp;</code> arm) — and the last
-arm’s completion supplies the try’s value;</li>
-<li>diverging arms (<code>throw</code>, <code>return</code>, <code>become</code>, a <code>br</code> out) are exempt, as
-usual.</li>
-</ul>
-<p>An early arm that produces the result escapes explicitly through a label on
-the try: the label is the join, so branching to it exits the try carrying the
-value, block-like. This works in expression position too, as in
-<code>let r = 't: try i32 { … } catch { … };</code>.</p>
+<p>An arm may also bind or discard its delivered values in the arm header instead
+of leaving them on the stack: <code>tag(a, b) =&gt; { … }</code> binds the tag’s payload
+values to arm-scoped locals (use <code>_</code> for a slot to drop, as in
+<code>tag(a, _) =&gt; { … }</code> or <code>overflow(_) =&gt; { … }</code>), and <code>&amp; exn</code> or <code>&amp; _</code> binds or
+drops the <code>&amp;exn</code> reference (<code>timeout &amp; _ =&gt; { … }</code>, <code>overflow(code) &amp; exn =&gt; { … }</code>,
+<code>_ &amp; exn =&gt; { … }</code>). Because WebAssembly delivers <code>&amp;exn</code> on top of the payload,
+binding a tag’s payload on a <code>&amp;</code> arm requires binding or discarding <code>&amp;</code> too
+(<code>tag(x) &amp; exn</code> or <code>tag(x) &amp; _</code>), whereas <code>tag &amp; exn</code> binds <code>&amp;exn</code> alone and
+leaves any payload on the stack.</p>
+<p>The body’s normal completion supplies the try’s value. As for <code>dispatch</code> and
+<code>match</code>, an arm that reaches its end <strong>leaves the try</strong>, and the values it
+leaves are the try’s value; an arm that ends in <code>fallthrough;</code> runs on into the
+next arm instead, and what it leaves must then be that arm’s entry (its
+payload, plus <code>&amp;exn</code> for a <code>&amp;</code> arm). Arms that diverge (<code>throw</code>, <code>return</code>,
+<code>become</code>, a <code>br</code> out) leave as they always do. A label on the try names its
+end, so branching to it leaves the try with a value from anywhere inside, as
+in <code>let r = 't: try i32 { … } catch { … };</code>.</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">fn</span> <span class="hljs-title">lookup</span>(k: <span class="hljs-type">i32</span>) -&gt; <span class="hljs-type">i32</span> {
-    <span class="hljs-symbol">'t</span>: <span class="hljs-keyword">try</span> <span class="hljs-type">i32</span> {
+    <span class="hljs-keyword">try</span> <span class="hljs-type">i32</span> {
         <span class="hljs-title">find</span>(k);                     <span class="hljs-comment">// may throw `overflow` or `timeout`</span>
     } <span class="hljs-keyword">catch</span> {
-        overflow =&gt; { <span class="hljs-keyword">br</span> <span class="hljs-symbol">'t</span> _; }     <span class="hljs-comment">// `_` is the thrown i32 payload</span>
-        timeout &amp; =&gt; { _ = _; <span class="hljs-keyword">br</span> <span class="hljs-symbol">'t</span> (<span class="hljs-number">0</span> - <span class="hljs-number">1</span>); }  <span class="hljs-comment">// drop the &amp;exn, escape</span>
-        _ =&gt; { <span class="hljs-number">0</span>; }                  <span class="hljs-comment">// catch-all supplies the value</span>
+        <span class="hljs-title">overflow</span>(code) =&gt; { code; }  <span class="hljs-comment">// bind the thrown i32 payload</span>
+        timeout &amp; _ =&gt; { <span class="hljs-number">0</span> - <span class="hljs-number">1</span>; }    <span class="hljs-comment">// drop the &amp;exn</span>
+        _ =&gt; { <span class="hljs-number">0</span>; }                  <span class="hljs-comment">// catch-all</span>
     }
 }</span></pre>
 
-<p>The fall-through makes the <em>normalize, then handle</em> idiom direct — the first
-arm’s completion <strong>is</strong> the next arm’s payload, with no re-throw:</p>
+<p><code>fallthrough;</code> makes the <em>normalize, then handle</em> idiom direct: the first arm
+leaves exactly the next arm’s payload, with no re-throw:</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">let</span> res: &amp;<span class="hljs-type">eq</span> = <span class="hljs-keyword">try</span> &amp;<span class="hljs-type">eq</span> {
     <span class="hljs-title">apply</span>(f);
 } <span class="hljs-keyword">catch</span> {
-    javascript_exception =&gt; { <span class="hljs-title">wrap_exception</span>(_); }  <span class="hljs-comment">// normalize; falls through</span>
-    ocaml_exception =&gt; { _; }                       <span class="hljs-comment">// handle either</span>
+    javascript_exception =&gt; { <span class="hljs-title">wrap_exception</span>(_); <span class="hljs-keyword">fallthrough</span>; }  <span class="hljs-comment">// normalize</span>
+    ocaml_exception =&gt; { _; }                                    <span class="hljs-comment">// handle either</span>
 };</span></pre>
 
 <h3 id="branching-handlers-try_table"><a class="header" href="#branching-handlers-try_table">Branching handlers (try_table)</a></h3>
@@ -1675,9 +1693,9 @@ must match what it is handed. Braced arms are the same clauses with the
 target blocks written inline.</p>
 <h3 id="legacy-exceptions-try_legacy"><a class="header" href="#legacy-exceptions-try_legacy">Legacy exceptions (try_legacy)</a></h3>
 <p><code>try_legacy</code> compiles to the deprecated <code>try</code>/<code>catch</code> instructions, kept for
-targets that still use the legacy exception proposal. Its arms have the old
-semantics — each arm independently produces the try’s result (no fall-through,
-no <code>&amp;</code> forms):</p>
+targets that still use the legacy exception proposal. Each of its arms produces
+the try’s result, as in a structured <code>try</code>, but none can end in <code>fallthrough;</code>
+and there are no <code>&amp;</code> forms:</p>
 <pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">try_legacy</span> <span class="hljs-type">i32</span> { <span class="hljs-title">find</span>(k); } <span class="hljs-keyword">catch</span> { overflow =&gt; { _; } _ =&gt; { <span class="hljs-number">0</span>; } }</span></pre>
 
 <p>The <code>--try-table</code> flag (see <a href="cli.html">the CLI reference</a>) rewrites it into a
