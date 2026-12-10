@@ -695,6 +695,7 @@ let tail_dispatch res : Ast.location Ast.instr =
        {
          index = gen I32 1;
          cases;
+         keys = None;
          default;
          arms =
            List.map (fun l -> (l, Ast.no_loc [ ret () ])) (cases @ [ default ]);
@@ -963,6 +964,7 @@ let poison () : Ast.location Ast.instr =
                              nl
                                (Ast.Br_table
                                   ( [ lbl; lbl; lbl ],
+                                    None,
                                     nl
                                       (Ast.Sequence
                                          [

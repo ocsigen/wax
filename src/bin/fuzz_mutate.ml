@@ -173,7 +173,7 @@ let rec get_names_in (i : location instr) : string list =
   | StructGet (e, _)
   | ThrowRef e
   | Br_if (_, e)
-  | Br_table (_, e)
+  | Br_table (_, _, e)
   | Br_on_null (_, e)
   | Br_on_non_null (_, e)
   | Br_on_cast (_, _, e)
@@ -404,7 +404,7 @@ and rebuild : location instr_desc -> location instr_desc = function
   | Select (a, b, c) -> Select (go a, go b, go c)
   | Br (l, e) -> Br (l, Option.map go e)
   | Br_if (l, e) -> Br_if (l, go e)
-  | Br_table (ls, e) -> Br_table (ls, go e)
+  | Br_table (ls, ks, e) -> Br_table (ls, ks, go e)
   | StructGet (e, id) -> StructGet (go e, id)
   | StructSet (e, id, v) -> StructSet (go e, id, go v)
   | ArrayGet (a, idx) -> ArrayGet (go a, go idx)

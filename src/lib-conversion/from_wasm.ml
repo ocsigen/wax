@@ -3777,7 +3777,9 @@ and instruction_desc ctx (i : _ Src.instr) : unit Stack.t =
       Stack.push_poly
         (with_loc
            (Br_table
-              (List.map (fun i -> label ctx i) (labels @ [ lab ]), sequence args)))
+              ( List.map (fun i -> label ctx i) (labels @ [ lab ]),
+                None,
+                sequence args )))
   | Br_on_null i ->
       let input = label_arity ctx i in
       let* args = Stack.grab (input + 1) in

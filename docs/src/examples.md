@@ -265,6 +265,50 @@ fn rgb_channel(color: i32, value: i32) -> i32 {
   (return (i32.const -1)))
 ```
 
+## Dispatch on Named Constants
+
+A keyed bracket maps each index by name, so renumbering a constant cannot send
+an index to the wrong case. An index no key names (here `2`) goes to the `else`
+label.
+
+### Wax
+
+```wax
+const SHAPE_CIRCLE = 0;
+const SHAPE_SQUARE = 1;
+const SHAPE_TRIANGLE = 3;
+
+#[export = "corners"]
+fn corners(shape: i32) -> i32 {
+    dispatch shape [SHAPE_CIRCLE -> 'circle, SHAPE_SQUARE -> 'square, SHAPE_TRIANGLE -> 'triangle, else 'unknown] {
+        'circle:   { return 0; }
+        'square:   { return 4; }
+        'triangle: { return 3; }
+        'unknown:  { return -1; }
+    }
+}
+```
+
+### Equivalent WAT
+
+```wat,check
+(global $SHAPE_CIRCLE i32 (i32.const 0))
+(global $SHAPE_SQUARE i32 (i32.const 1))
+(global $SHAPE_TRIANGLE i32 (i32.const 3))
+
+(func $corners (export "corners") (param $shape i32) (result i32)
+  (block $unknown
+    (block $triangle
+      (block $square
+        (block $circle
+          (br_table $circle $square $unknown $triangle $unknown
+            (local.get $shape)))
+        (return (i32.const 0)))
+      (return (i32.const 4)))
+    (return (i32.const 3)))
+  (return (i32.const -1)))
+```
+
 ## Type Match
 
 ### Wax

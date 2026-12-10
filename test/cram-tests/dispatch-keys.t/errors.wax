@@ -1,0 +1,19 @@
+import "env" { const base: i32; }
+let counter: i32 = 0;
+const wide: i64 = 1;
+const derived = base + 1;
+const minus = -1;
+const A = 2;
+const B = 1 + 1;
+
+#[export = "f"]
+fn f(x: i32, n: i32) {
+    dispatch x [
+        counter -> 'a, wide -> 'a, base -> 'a, derived -> 'a, n -> 'a,
+        nope -> 'a, 70000 -> 'a, minus -> 'a, A -> 'a, B -> 'b, else 'b
+    ] {
+        'a: {}
+        'b: {}
+    }
+    counter = 1;
+}

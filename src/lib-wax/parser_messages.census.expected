@@ -88,7 +88,7 @@
     1x Expecting ''', '->', ';', or '{'.
     1x Expecting ''', ':', '{', or a function type.
     1x Expecting ''', '{', or a function type.
-   11x Expecting '''.
+   14x Expecting '''.
     1x Expecting '(' or a binding name.
     1x Expecting '(', ')', ',', or a comparison operator.
     1x Expecting '(', '=', ']', or an attribute guard.
@@ -129,11 +129,11 @@
        <_>This '{' opens the enclosing construct.
     1x Expecting ',', ':', '|', or '}'.
        <_>This '{' opens the enclosing construct.
-    3x Expecting ','.
+    5x Expecting ','.
     1x Expecting '->' or ';'.
     1x Expecting '->' or '{'.
     1x Expecting '->', an operator, a postfix operator ('.', '[', '(', '!', 'as', 'is', 'on', or '?'), or the end of the expression.
-    3x Expecting '->'.
+    5x Expecting '->'.
     1x Expecting '..', '}', a descriptor operand, a structure field, or an identifier.
        <_>This '{' opens the enclosing construct.
     2x Expecting '..', '}', or a structure field.
@@ -243,7 +243,8 @@
     2x Expecting a function name.
     2x Expecting a function type.
     1x Expecting a heap type.
-   18x Expecting a label name.
+    2x Expecting a keyed case label or 'else'.
+   21x Expecting a label name.
     1x Expecting a labeled block: 'do', 'while', 'loop', 'if', 'try', or 'try_legacy'.
     3x Expecting a length expression.
     1x Expecting a number.

@@ -926,6 +926,10 @@
       "required": false,
       "types": [
         {
+          "type": "dispatch_key",
+          "named": true
+        },
+        {
           "type": "label",
           "named": true
         }
@@ -1852,10 +1856,44 @@
           "named": true
         },
         {
+          "type": "dispatch_key",
+          "named": true
+        },
+        {
           "type": "label",
           "named": true
         }
       ]
+    }
+  },
+  {
+    "type": "dispatch_key",
+    "named": true,
+    "fields": {
+      "key": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          },
+          {
+            "type": "integer_literal",
+            "named": true
+          }
+        ]
+      },
+      "label": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "label",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {

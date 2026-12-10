@@ -205,4 +205,32 @@ let () =
   List.iter
     (fun (t : Editor_common.sem_token) ->
       Printf.printf "  (%d,%d)+%d %s\n" t.st_line t.st_char t.st_len t.st_type)
-    (Wax_editor.semantic_tokens_string asrc)
+    (Wax_editor.semantic_tokens_string asrc);
+  print_newline ();
+
+  (* A constant used as a key of a keyed [dispatch] bracket is a use of the
+     global: references and rename reach it from the definition, and it is
+     hovered and highlighted like any other use. *)
+  let ksrc =
+    "const TAG = 1;\n\
+     #[export] fn f(x: i32) { dispatch x [TAG -> 'a, else 'b] { 'a: {} 'b: {} \
+     } }\n"
+  in
+  let key_c = Str.search_forward (Str.regexp_string "TAG ->") ksrc 0 in
+  let key_c = key_c - (String.index ksrc '\n' + 1) in
+  Printf.printf "=== references (global used as a dispatch key) ===\n";
+  List.iter
+    (fun loc -> Printf.printf "  %s\n" (show_loc loc))
+    (Wax_editor.references_string ksrc 0 6);
+  Printf.printf "=== rename TAG -> KIND (from the dispatch key) ===\n";
+  show_rename (Wax_editor.rename_string ksrc 1 key_c "KIND");
+  Printf.printf "=== hover (dispatch key) ===\n";
+  (match Wax_editor.hover_string ksrc 1 key_c with
+  | Some h -> Printf.printf "  %s\n" h.h_type
+  | None -> Printf.printf "  (none)\n");
+  Printf.printf "=== semantic tokens (dispatch key) ===\n";
+  List.iter
+    (fun (t : Editor_common.sem_token) ->
+      if t.st_line = 1 && t.st_char = key_c then
+        Printf.printf "  (%d,%d)+%d %s\n" t.st_line t.st_char t.st_len t.st_type)
+    (Wax_editor.semantic_tokens_string ksrc)

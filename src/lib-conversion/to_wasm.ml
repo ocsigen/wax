@@ -494,7 +494,7 @@ let labels_in_list l =
     | Let (_, e) | Return e | Br (_, e) -> opt e
     | Br_if (_, e)
     | On (e, _)
-    | Br_table (_, e)
+    | Br_table (_, _, e)
     | Br_on_null (_, e)
     | Br_on_non_null (_, e)
     | Br_on_cast (_, _, e)
@@ -2013,7 +2013,9 @@ and instruction_desc ret ctx (i : _ Wax_lang.Ast.instr) :
       folded loc (Br (label ret l)) (instruction ret ctx expr)
   | Br_if (l, expr) ->
       folded loc (Br_if (label ret l)) (instruction ret ctx expr)
-  | Br_table (labels, expr) -> (
+  | Br_table (labels, keys, expr) -> (
+      (* A keyed bracket lowers through the table the typer resolved. *)
+      assert (Option.is_none keys || List.compare_length_with labels 1 > 0);
       let code = instruction ret ctx expr in
       match List.rev labels with
       | default_label_name :: other_labels_rev ->
@@ -2023,10 +2025,12 @@ and instruction_desc ret ctx (i : _ Wax_lang.Ast.instr) :
           in
           folded loc (Br_table (other_idx, default_idx)) code
       | _ -> assert false)
-  | Dispatch { index; cases; default; arms } ->
+  | Dispatch { index; cases; keys; default; arms } ->
       (* Lower to the conventional nested-block switch (a list: the outermost
          block then the first arm's trailing body) and convert each; the
-         synthesised labels thread into [ret] via the recursive calls. *)
+         synthesised labels thread into [ret] via the recursive calls. A keyed
+         bracket lowers through the table the typer resolved its keys to. *)
+      assert (Option.is_none keys || cases <> []);
       List.concat_map (instruction ret ctx)
         (Wax_lang.Ast_utils.lower_dispatch ~block_info:i.info ~index ~cases
            ~default ~arms)

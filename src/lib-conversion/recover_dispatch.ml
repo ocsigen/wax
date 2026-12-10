@@ -31,7 +31,8 @@ let is_void (t : functype) = t.params = [||] && t.results = [||]
    cases (with their bodies), plus the [br_table]'s full label list and index. *)
 let rec descend block =
   match block with
-  | [ { desc = Br_table (br_labels, index); _ } ] -> Some ([], br_labels, index)
+  | [ { desc = Br_table (br_labels, None, index); _ } ] ->
+      Some ([], br_labels, index)
   | { desc = Block { label = Some c; typ; block = { desc = inner; _ } }; _ }
     :: body
     when is_void typ -> (
@@ -92,6 +93,7 @@ and try_fold (i : location instr) (trailing : location instr list) :
                         {
                           index = rewrite_instr index;
                           cases;
+                          keys = None;
                           default;
                           arms =
                             List.map
