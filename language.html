@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-3cee2368.js";
+            window.path_to_searchindex_js = "searchindex-f15b316c.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-15e75985.js"></script>
@@ -830,7 +830,9 @@ function’s body (<code>fn f() -&gt; i32 'body: { … }</code>). A branch targe
 <span class="hljs-keyword">br_table</span> [<span class="hljs-symbol">'a</span>, <span class="hljs-symbol">'b</span>, <span class="hljs-keyword">else</span> <span class="hljs-symbol">'default</span>] i;   <span class="hljs-comment">// branch to the i-th label, else 'default</span></span></pre>
 
 <p>The labels in a <code>br_table</code> are separated by commas, and the mandatory final
-<code>else</code> gives the fallback for an out-of-range index. A branch also carries any values its target
+<code>else</code> gives the fallback for an out-of-range index. The bracket can also be
+keyed, <code>br_table [0 -&gt; 'a, K -&gt; 'b, else 'default] i;</code>, as for a
+<a href="#dispatch"><code>dispatch</code></a>. A branch also carries any values its target
 expects: a <code>do i32</code> target receives an <code>i32</code>, and so on. The value follows the
 label, <code>br 'l v;</code>, and several values go in parentheses, <code>br 'l (a, b);</code>. For
 <code>br_if</code>, the values and the condition go in one parenthesized list, the
@@ -937,6 +939,38 @@ the <code>else</code> label. A label may be listed more than once (several indic
 a case), and every listed label (and <code>else</code>) must name an arm. The index must be
 an <code>i32</code>, and the labels are 0-ary branch targets. Case (arm) labels must be
 distinct.</p>
+<p>A bracket can also be <em>keyed</em>: each entry names the index it maps, so the code
+no longer depends on the order of the entries. A key is an integer literal or a
+constant: a <code>const</code> <code>i32</code> global defined in the module, whose initializer is a
+literal, another such constant, or a <code>+</code>, <code>-</code> or <code>*</code> of them:</p>
+<pre class="wax-highlight"><span class="hljs wax-code"><span class="hljs-keyword">const</span> TAG_STRING = <span class="hljs-number">0</span>;
+<span class="hljs-keyword">const</span> TAG_BOOL = <span class="hljs-number">1</span>;
+<span class="hljs-keyword">const</span> TAG_NUMBER = TAG_BOOL + <span class="hljs-number">1</span>;
+
+<span class="hljs-keyword">fn</span> <span class="hljs-title">size</span>(kind: <span class="hljs-type">i32</span>) -&gt; <span class="hljs-type">i32</span> {
+    <span class="hljs-keyword">dispatch</span> kind [TAG_STRING -&gt; <span class="hljs-symbol">'string</span>, TAG_BOOL -&gt; <span class="hljs-symbol">'bool</span>, TAG_NUMBER -&gt; <span class="hljs-symbol">'number</span>, <span class="hljs-keyword">else</span> <span class="hljs-symbol">'bad</span>] {
+        <span class="hljs-symbol">'string</span>: { <span class="hljs-keyword">return</span> <span class="hljs-number">8</span>; }
+        <span class="hljs-symbol">'bool</span>:   { <span class="hljs-keyword">return</span> <span class="hljs-number">1</span>; }
+        <span class="hljs-symbol">'number</span>: { <span class="hljs-keyword">return</span> <span class="hljs-number">4</span>; }
+        <span class="hljs-symbol">'bad</span>:    { <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>; }
+    }
+}</span></pre>
+
+<p>The keys give the same <code>br_table</code>: its entries run from index <code>0</code> to the
+largest key, and an index that no key names goes to the <code>else</code> label. The keys
+may come in any order and several may map to the same label, but keyed and
+positional entries do not mix. A key must be between <code>0</code> and <code>65535</code>, and no two
+keys may have the same value, which catches two constants that were meant to
+differ. An imported global cannot be a key, as its value is only known when the
+module is instantiated. A constant defined in the branches of a
+<a href="#conditional-compilation">conditional</a> can be a key when the table it gives is
+the same in every configuration, or when the conditionals are resolved with
+<code>-D</code>. A <code>br_table</code> bracket can be keyed in the same way.</p>
+<p>The keys are not in the binary, so decompiling cannot give them back. It still
+writes a table keyed by integer literals when most of its entries go to the
+default, as <code>[0 -&gt; 'a, 7 -&gt; 'b, else 'd]</code> reads better than six <code>'d</code> in a row.
+It keeps the positional form when the last entry goes to the default, since the
+keyed form would leave that entry out and so shorten the table.</p>
 <p><code>dispatch</code> lowers to one nested block per case, with the <code>br_table</code> in the
 innermost block and each case body just after its block. As in a C <code>switch</code>,
 cases <strong>fall through</strong>: reaching a case runs its body and then falls into the

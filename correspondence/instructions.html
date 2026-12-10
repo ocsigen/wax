@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-3cee2368.js";
+            window.path_to_searchindex_js = "../searchindex-f15b316c.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-15e75985.js"></script>
@@ -374,7 +374,7 @@ operator with <code>x</code> as its <em>left</em> operand) and reconstructs the 
 <tr><td><code>if (result i32) a (then (i32.const 1)) (else b)</code></td><td><code>a || b</code></td></tr>
 <tr><td><code>br $l</code></td><td><code>br 'l</code></td></tr>
 <tr><td><code>br_if $l</code></td><td><code>br_if 'l cond</code>, or <code>br_if 'l (val, cond)</code> with a value</td></tr>
-<tr><td><code>br_table $l* $ld</code></td><td><code>br_table ['l1, 'l2, else 'ld] val</code></td></tr>
+<tr><td><code>br_table $l* $ld</code></td><td><code>br_table ['l1, 'l2, else 'ld] val</code> or <code>br_table [0 -&gt; 'l1, 5 -&gt; 'l2, else 'ld] val</code></td></tr>
 <tr><td><code>br_on_null $l</code></td><td><code>br_on_null 'l val</code></td></tr>
 <tr><td><code>br_on_non_null $l</code></td><td><code>br_on_non_null 'l val</code></td></tr>
 <tr><td><code>br_on_cast $l $t1 $t2</code></td><td><code>br_on_cast 'l t2 val</code></td></tr>
@@ -488,7 +488,10 @@ and <a href="../language.html#match"><code>match</code></a>.</p>
 <p><code>dispatch</code> is a jump table. It lowers to one nested block per case with a
 <code>br_table</code> in the innermost block and the case bodies (which fall through) after
 their blocks; a <code>br_table</code> matching that dense void-switch shape decompiles back
-to <code>dispatch</code>:</p>
+to <code>dispatch</code>. A keyed bracket, <code>[0 -&gt; 'zero, K -&gt; 'one, else 'big]</code>, lowers to
+the same <code>br_table</code>, whose entries the compiler works out from the keys’ values.
+Decompiling writes a table keyed by integer literals when most of its entries go
+to the default and the last one does not, and positional otherwise:</p>
 <pre><code>(block $big                                    dispatch x ['zero, 'one, else 'big] {
   (block $one                                    'zero: { … }
     (block $zero                                 'one:  { … }
