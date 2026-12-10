@@ -68,37 +68,34 @@ import "marshal" {
 
     #[export]
     fn ta_create(kind: i32, len: i32) -> &extern {
-        let array =
-            'cont: do {
-                dispatch kind [
-                    'f32, 'f64, 'i8, 'i8, 'i16, 'i16, 'i32, 'i64, 'i32, 'i32, 'f32, 'f64, 'i8,
-                    else 'i16
-                ] {
-                    'i64: {
-                        // i64
-                        len >>u= 1;
-                        br 'cont [i64_array|0; len];
-                    }
-                    'i32: {
-                        // i32
-                        br 'cont [i32_array|0; len];
-                    }
-                    'i16: {
-                        // i16
-                        br 'cont [i16_array|0; len];
-                    }
-                    'i8: {
-                        // i8
-                        br 'cont [i8_array|0; len];
-                    }
-                    'f64: {
-                        // f64
-                        br 'cont [f64_array|0; len];
-                    }
-                    'f32: {
-                        // f32
-                        [f32_array|0; len];
-                    }
+        let array: &array =
+            dispatch kind [
+                'f32, 'f64, 'i8, 'i8, 'i16, 'i16, 'i32, 'i64, 'i32, 'i32, 'f32, 'f64, 'i8, else 'i16
+            ] {
+                'i64: {
+                    // i64
+                    len >>u= 1;
+                    [i64_array|0; len];
+                }
+                'i32: {
+                    // i32
+                    [i32_array|0; len];
+                }
+                'i16: {
+                    // i16
+                    [i16_array|0; len];
+                }
+                'i8: {
+                    // i8
+                    [i8_array|0; len];
+                }
+                'f64: {
+                    // f64
+                    [f64_array|0; len];
+                }
+                'f32: {
+                    // f32
+                    [f32_array|0; len];
                 }
             };
         { array, offset: 0, len } as &extern;
@@ -587,13 +584,16 @@ fn bigarray_hash(vba: &eq) -> i32 {
             dispatch (len & 3) [ 'zero_bytes, 'one_byte, 'two_bytes, else 'three_bytes ] {
                 'three_bytes: {
                     w = dv_get_ui8(view, i + 2) << 16;
+                    fallthrough;
                 }
                 'two_bytes: {
                     w |= dv_get_ui8(view, i + 1) << 8;
+                    fallthrough;
                 }
                 'one_byte: {
                     w |= dv_get_ui8(view, i);
                     h = caml_hash_mix_int(h, w);
+                    fallthrough;
                 }
                 'zero_bytes: {
                     return h;
@@ -603,6 +603,7 @@ fn bigarray_hash(vba: &eq) -> i32 {
         'complex32: {
             // complex32
             len <<= 1;
+            fallthrough;
         }
         'float32: {
             // fallthrough
@@ -619,6 +620,7 @@ fn bigarray_hash(vba: &eq) -> i32 {
         'complex64: {
             // complex64
             len <<= 1;
+            fallthrough;
         }
         'float64: {
             // fallthrough
@@ -663,6 +665,7 @@ fn bigarray_serialize(s: &eq, v: &eq) -> (i32, i32) {
             'complex64: {
                 // complex64
                 len <<= 1;
+                fallthrough;
             }
             'float64: {
                 // fallthrough
@@ -676,6 +679,7 @@ fn bigarray_serialize(s: &eq, v: &eq) -> (i32, i32) {
             'complex32: {
                 // complex32
                 len <<= 1;
+                fallthrough;
             }
             'float32: {
                 // fallthrough
@@ -697,6 +701,7 @@ fn bigarray_serialize(s: &eq, v: &eq) -> (i32, i32) {
             'int: {
                 // int
                 caml_serialize_int_1(s, 0);
+                fallthrough;
             }
             'int32: {
                 // fallthrough
@@ -776,6 +781,7 @@ fn bigarray_deserialize(s: &eq) -> (&eq, i32) {
             'complex64: {
                 // complex64
                 len <<= 1;
+                fallthrough;
             }
             'float64: {
                 // fallthrough
@@ -789,6 +795,7 @@ fn bigarray_deserialize(s: &eq) -> (&eq, i32) {
             'complex32: {
                 // complex32
                 len <<= 1;
+                fallthrough;
             }
             'float32: {
                 // fallthrough
@@ -812,6 +819,7 @@ fn bigarray_deserialize(s: &eq) -> (&eq, i32) {
                 if caml_deserialize_uint_1(s) {
                     caml_failwith(intern_overflow);
                 }
+                fallthrough;
             }
             'int32: {
                 // fallthrough
@@ -1849,6 +1857,7 @@ fn caml_ba_compare(v1: &eq, v2: &eq, total: i32) -> i32 {
         'complex64: {
             // complex64
             len <<= 1;
+            fallthrough;
         }
         'float64: {
             // fallthrough
@@ -1880,6 +1889,7 @@ fn caml_ba_compare(v1: &eq, v2: &eq, total: i32) -> i32 {
         'complex32: {
             // complex32
             len <<= 1;
+            fallthrough;
         }
         'float32: {
             // fallthrough

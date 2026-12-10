@@ -88,7 +88,14 @@ let lower ~used ~arity (i : location instr) ~label ~typ ~block ~catches
             { h with desc = with_exit h.desc }
           else h
         in
-        { arm_tag = tag; arm_ref = false; arm_types = [||]; arm_body })
+        {
+          arm_tag = tag;
+          arm_params = None;
+          arm_ref = false;
+          arm_ref_bind = None;
+          arm_types = [||];
+          arm_body;
+        })
       handlers
   in
   { i with desc = TryCatch { label; typ; block; arms } }

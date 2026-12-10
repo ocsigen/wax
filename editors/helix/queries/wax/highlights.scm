@@ -8,6 +8,7 @@
 ["if" "else" "match" "dispatch"] @keyword.control.conditional
 ["do" "while" "loop"] @keyword.control.repeat
 ["return" "become"] @keyword.control.return
+(fallthrough_statement) @keyword.control
 ["throw" "throw_ref" "try" "try_legacy" "catch"] @keyword.control.exception
 [
   "br" "br_if" "br_table"

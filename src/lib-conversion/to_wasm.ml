@@ -429,17 +429,19 @@ let labels_in_list l =
         add label;
         lst block.desc;
         List.iter (fun a -> lst a.arm_body.desc) arms
-    | Dispatch { index; arms; _ } ->
+    | Dispatch { label; index; arms; _ } ->
         (* Each arm is a labelled block in the lowering, so its label is a
            definition to avoid — [cases]/[default] are branch-target references
            to enclosing labels, not defined here. *)
+        add label;
         instr index;
         List.iter
           (fun (lb, b) ->
             add (Some lb);
             lst b.Annot.desc)
           arms
-    | Match { scrutinee; arms; default } ->
+    | Match { label; scrutinee; arms; default; _ } ->
+        add label;
         instr scrutinee;
         List.iter (fun (_, b) -> lst b.Annot.desc) arms;
         lst default.desc
@@ -501,7 +503,7 @@ let labels_in_list l =
     | Br_on_cast_fail (_, _, e) ->
         instr e
     | Unreachable | Nop | Hole | Null | Get _ | Path _ | Char _ | String _
-    | Int _ | Float _ | StructDefault _ ->
+    | Int _ | Float _ | StructDefault _ | Fallthrough ->
         ()
   in
   List.iter instr l;
@@ -542,6 +544,47 @@ let fresh_match_labels ret ~avoid n =
   in
   let arm_names, used = arms (avoid @ ret.labels) 0 in
   arm_names @ [ fresh used "default" ]
+
+(* The label of the exit block of a [match] or [dispatch] lowering, when it
+   has one (see [Ast_utils.needs_exit_block]): the construct's own label, or a
+   fresh readable [join], bumped against the enclosing labels and [avoid] as
+   for {!fresh_match_labels}. *)
+let exit_block ret ~avoid ~loc ~(label : label option) ~typ bodies =
+  if not (Wax_lang.Ast_utils.needs_exit_block ~label ~typ bodies) then None
+  else
+    match label with
+    | Some l -> Some (l, typ)
+    | None ->
+        let used = avoid @ ret.labels in
+        let rec pick i =
+          let name = if i = 0 then "join" else "join" ^ string_of_int i in
+          if List.mem name used then pick (i + 1) else name
+        in
+        Some (({ desc = pick 0; info = loc } : label), typ)
+
+(* How an arm that exits its [match], [dispatch] or [try] is lowered: its body
+   then a branch to the exit block [join] carrying the values the arm leaves,
+   folded around the arm's last statement when that statement leaves them all,
+   as a branch written [br 'l v] is. Either way the instructions are the
+   same. *)
+let exit_branch ~loc (join, (typ : functype))
+    (body : (_ instr list, location) annotated) =
+  let br v : _ instr =
+    {
+      desc = Br (join, v);
+      info = ([||], loc);
+      hints = Wax_wasm.Hints.none;
+      expected = Unset;
+    }
+  in
+  let n = Array.length typ.results in
+  match List.rev body.desc with
+  | last :: rev_rest
+    when n > 0
+         && Array.length (fst last.info) = n
+         && match last.desc with If_annotation _ -> false | _ -> true ->
+      List.rev_append rev_rest [ br (Some last) ]
+  | _ -> body.desc @ [ br None ]
 
 (* Readable labels for a structured-[try] lowering (see
    [Ast_utils.lower_trycatch]): one [catch]/[catch_1]/… per arm, then [join]
@@ -973,10 +1016,16 @@ and instruction_desc ret ctx (i : _ Wax_lang.Ast.instr) :
       in
       let arm_labels = List.map Ast.no_loc arm_names in
       instruction ret ctx
-        (Wax_lang.Ast_utils.lower_trycatch ~arm_info:None
-           ~block_info:([||], loc) ~join ~arm_labels ~typ ~block ~arms)
+        (Wax_lang.Ast_utils.lower_trycatch
+           ~exit:(Some (exit_branch ~loc (join, typ)))
+           ~arm_info:None ~block_info:([||], loc) ~join ~arm_labels ~typ ~block
+           ~arms)
   | Unreachable -> folded loc Unreachable []
   | Nop -> folded loc Nop []
+  | Fallthrough ->
+      (* Removed by the lowering of the arm it ends; typing rejects it
+         elsewhere. *)
+      assert false
   | Hole -> []
   | Null -> folded loc (RefNull (heaptype (expr_reftype i).typ)) []
   | Get idx ->
@@ -2025,15 +2074,27 @@ and instruction_desc ret ctx (i : _ Wax_lang.Ast.instr) :
           in
           folded loc (Br_table (other_idx, default_idx)) code
       | _ -> assert false)
-  | Dispatch { index; cases; keys; default; arms } ->
+  | Dispatch { label; typ; index; cases; keys; default; arms } ->
       (* Lower to the conventional nested-block switch (a list: the outermost
-         block then the first arm's trailing body) and convert each; the
-         synthesised labels thread into [ret] via the recursive calls. A keyed
-         bracket lowers through the table the typer resolved its keys to. *)
+         block then the last arm's trailing body, in the exit block when there
+         is one) and convert each; the synthesised labels thread into [ret] via
+         the recursive calls. A keyed bracket lowers through the table the typer
+         resolved its keys to. *)
       assert (Option.is_none keys || cases <> []);
+      let join =
+        exit_block ret ~loc ~label ~typ
+          ~avoid:
+            (List.map (fun ((l : label), _) -> l.desc) arms
+            @ labels_in_list
+                (index :: List.concat_map (fun (_, b) -> b.Annot.desc) arms))
+          (match List.rev arms with
+          | [] -> []
+          | _ :: rev -> List.rev_map (fun (_, b) -> b.Annot.desc) rev)
+      in
       List.concat_map (instruction ret ctx)
-        (Wax_lang.Ast_utils.lower_dispatch ~block_info:i.info ~index ~cases
-           ~default ~arms)
+        (Wax_lang.Ast_utils.lower_dispatch
+           ?exit:(Option.map (exit_branch ~loc) join)
+           ~block_info:i.info ~join ~index ~cases ~default ~arms ())
   | While { label; cond; step; block } ->
       (* Lower to the equivalent ['L: loop { if C { B; br 'L; } }] (with a
          continue-expression, an inner block runs the step on every iteration;
@@ -2048,7 +2109,7 @@ and instruction_desc ret ctx (i : _ Wax_lang.Ast.instr) :
       List.concat_map (instruction ret ctx)
         (Wax_lang.Ast_utils.lower_while ~block_info:i.info ~fresh_loop ~label
            ~cond ~step ~block:block.desc)
-  | Match { scrutinee; arms; default } ->
+  | Match { label; typ; scrutinee; arms; default } ->
       (* Lower to the nested type-test ladder (see [Ast_utils.lower_match]) and
          convert each statement. Readable [arm]/[default] labels (one per arm,
          then the outer escape block) are picked fresh against the enclosing
@@ -2061,17 +2122,21 @@ and instruction_desc ret ctx (i : _ Wax_lang.Ast.instr) :
          source for them all. *)
       let block_info = ([| Some (expr_type scrutinee) |], loc) in
       let avoid =
-        labels_in_list
-          (default.desc @ List.concat_map (fun (_, b) -> b.Annot.desc) arms)
+        (match label with Some l -> [ l.desc ] | None -> [])
+        @ labels_in_list
+            ((scrutinee :: default.desc)
+            @ List.concat_map (fun (_, b) -> b.Annot.desc) arms)
       in
-      let labels =
-        List.map
-          (fun name -> { desc = name; info = loc })
-          (fresh_match_labels ret ~avoid (List.length arms))
+      let names = fresh_match_labels ret ~avoid (List.length arms) in
+      let labels = List.map (fun name -> { desc = name; info = loc }) names in
+      let join =
+        exit_block ret ~loc ~label ~typ ~avoid:(names @ avoid)
+          (List.map (fun (_, b) -> b.Annot.desc) arms)
       in
       List.concat_map (instruction ret ctx)
-        (Wax_lang.Ast_utils.lower_match ~arm_info:None ~block_info ~labels
-           ~scrutinee ~arms ~default)
+        (Wax_lang.Ast_utils.lower_match
+           ?exit:(Option.map (exit_branch ~loc) join)
+           ~arm_info:None ~block_info ~join ~labels ~scrutinee ~arms ~default ())
   | Br_on_null (l, expr) ->
       folded loc (Br_on_null (label ret l)) (instruction ret ctx expr)
   | Br_on_non_null (l, expr) ->

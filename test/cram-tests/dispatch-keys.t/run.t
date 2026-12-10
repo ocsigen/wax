@@ -254,7 +254,7 @@ also evaluate for keys:
   > }
   > WAX
   $ wax const_forms.wax -f wat | grep br_table
-        (block $b (block $a (br_table $d $a $b $d $c $d (local.get $x))))))
+            (block $a (br_table $d $a $b $d $c $d (local.get $x)))
 
 A 'br_table' bracket can be keyed too:
 

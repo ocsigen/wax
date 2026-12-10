@@ -37,7 +37,8 @@ const PREC = {
 const KEYWORDS = [
   'null', 'inf', 'nan', 'tag', 'fn', 'mut', 'type', 'rec', 'open', 'nop',
   'unreachable', 'do', 'while', 'loop', 'if', 'else', 'let', 'const', 'as',
-  'is', 'become', 'br', 'br_if', 'br_table', 'dispatch', 'match', 'br_on_null',
+  'is', 'become', 'br', 'br_if', 'br_table', 'dispatch', 'match', 'fallthrough',
+  'br_on_null',
   'br_on_non_null', 'br_on_cast', 'br_on_cast_fail', 'return', 'try',
   'try_legacy', 'catch',
   'throw', 'throw_ref', 'cont', 'suspend', 'on', 'memory', 'import', 'pagesize',
@@ -590,6 +591,7 @@ module.exports = grammar({
       $.throw_statement,
       $.throw_ref_statement,
       $.become_statement,
+      $.fallthrough_statement,
     ),
 
     nop: $ => 'nop',
@@ -674,6 +676,9 @@ module.exports = grammar({
       $.argument_list,
     ),
 
+    // Ends an arm that runs on into the next one.
+    fallthrough_statement: $ => 'fallthrough',
+
     // Block-shaped instructions: no trailing `;` needed (parser.mly's `blockinstr`).
     _block_instruction: $ => choice(
       $.do_expression,
@@ -720,8 +725,10 @@ module.exports = grammar({
     )),
 
     match_expression: $ => seq(
+      optional($.block_label),
       'match',
       field('value', $._expression),
+      optional(seq('=>', field('type', $._block_type))),
       '{',
       repeat(choice($.match_arm, ';')),
       field('default', $.match_default),
@@ -743,6 +750,7 @@ module.exports = grammar({
     match_default: $ => seq('_', '=>', field('body', $._braced_block)),
 
     dispatch_expression: $ => seq(
+      optional($.block_label),
       'dispatch',
       field('index', $._expression),
       '[',
@@ -754,6 +762,7 @@ module.exports = grammar({
       'else',
       field('default', $.label),
       ']',
+      optional(seq('=>', field('type', $._block_type))),
       '{',
       repeat(choice($.dispatch_arm, ';')),
       '}',
@@ -803,14 +812,30 @@ module.exports = grammar({
       '}',
     ),
 
+    catch_binding: $ => choice($.identifier, '_'),
+
+    catch_params: $ => seq(
+      '(',
+      optional(seq($.catch_binding, repeat(seq(',', $.catch_binding)), optional(','))),
+      ')',
+    ),
+
     trycatch_arm: $ => seq(
       field('tag', $.identifier),
-      optional('&'),
-      '=>',
+      choice(
+        seq(optional(field('params', $.catch_params)), '=>'),
+        seq('&', optional(field('ref', $.catch_binding)), '=>'),
+        seq(field('params', $.catch_params), '&', field('ref', $.catch_binding), '=>'),
+      ),
       field('body', $._braced_block),
     ),
 
-    trycatch_all: $ => seq('_', optional('&'), '=>', field('body', $._braced_block)),
+    trycatch_all: $ => seq(
+      '_',
+      optional(seq('&', optional(field('ref', $.catch_binding)))),
+      '=>',
+      field('body', $._braced_block),
+    ),
 
     // The deprecated legacy try/catch instructions, under their own keyword.
     try_legacy_expression: $ => seq(

@@ -87,7 +87,7 @@ let rec occurs name i =
   | Dispatch { index; arms; _ } ->
       occurs name index
       || List.exists (fun (_, b) -> occurs_list name b.Annot.desc) arms
-  | Match { scrutinee; arms; default } ->
+  | Match { scrutinee; arms; default; _ } ->
       occurs name scrutinee
       || List.exists (fun (_, b) -> occurs_list name b.Annot.desc) arms
       || occurs_list name default.desc
@@ -100,7 +100,7 @@ let rec occurs name i =
       | Some b -> occurs_list name b.desc
       | None -> false)
   | Path _ | Unreachable | Nop | Hole | Null | Char _ | String _ | Int _
-  | Float _ | StructDefault _ ->
+  | Float _ | StructDefault _ | Fallthrough ->
       false
 
 and occurs_list name l =
@@ -255,7 +255,7 @@ let rec first_access name i =
         (List.fold_left
            (fun acc (_, b) -> agree acc (first_access_list name b.Annot.desc))
            None arms)
-  | Match { scrutinee; arms; default } ->
+  | Match { scrutinee; arms; default; _ } ->
       (* The scrutinee is evaluated first; the arms and default are the
          (mutually exclusive) runtime-dependent alternatives, so commit only
          when they agree. *)
@@ -274,7 +274,7 @@ let rec first_access name i =
         | Some b -> first_access_list name b.desc
         | None -> None)
   | Path _ | Unreachable | Nop | Hole | Null | Char _ | String _ | Int _
-  | Float _ | StructDefault _ ->
+  | Float _ | StructDefault _ | Fallthrough ->
       None
 
 and first_access_list name l =
@@ -452,6 +452,26 @@ let rec sink_into ((name, _) as decl) s =
             r.catches
         in
         Some { s with desc = Try { r with catches } }
+  | TryCatch r ->
+      let in_block = list_occurs name.desc r.block.desc in
+      let n_arms =
+        List.length
+          (List.filter (fun a -> list_occurs name.desc a.arm_body.desc) r.arms)
+      in
+      let count = (if in_block then 1 else 0) + n_arms in
+      if count <> 1 then None
+      else if in_block then
+        Some { s with desc = TryCatch { r with block = bl_loc r.block } }
+      else
+        let arms =
+          List.map
+            (fun a ->
+              if list_occurs name.desc a.arm_body.desc then
+                { a with arm_body = bl_loc a.arm_body }
+              else a)
+            r.arms
+        in
+        Some { s with desc = TryCatch { r with arms } }
   | Dispatch r ->
       (* The index is evaluated in the enclosing scope, so a use there pins the
          declaration outside; the arms are mutually exclusive, so a single

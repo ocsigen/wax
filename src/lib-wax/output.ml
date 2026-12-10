@@ -696,7 +696,7 @@ let get_prec (i : _ Ast.instr) =
         | Unreachable | Nop | Hole | Null | Get _ | Path _ | Char _ | String _
         | Int _ | Float _ | Struct _ | StructDefault _ | StructDesc _
         | StructDefaultDesc _ | Array _ | ArrayDefault _ | ArrayFixed _
-        | ArraySegment _ | ArrayGet _ | Sequence _ ->
+        | ArraySegment _ | ArrayGet _ | Sequence _ | Fallthrough ->
             Atom
         | ArraySet _ | Set _ | Tee _ -> Assignement
         | Call _ | TailCall _ -> CallAndFieldAccess
@@ -739,7 +739,7 @@ let is_block (i : _ Ast.instr) =
   | Br_on_non_null _ | Br_on_cast _ | Br_on_cast_fail _ | Br_on_cast_desc_eq _
   | Br_on_cast_desc_eq_fail _ | Throw _ | ThrowRef _ | ContNew _ | ContBind _
   | Suspend _ | Resume _ | ResumeThrow _ | ResumeThrowRef _ | Switch _ | On _
-  | Return _ | Sequence _ | Select _ | Labelled _ ->
+  | Return _ | Sequence _ | Select _ | Labelled _ | Fallthrough ->
       false
 
 let rec starts_with_block_prec prec (i : 'a Ast.instr) =
@@ -788,7 +788,7 @@ let rec starts_with_block_prec prec (i : 'a Ast.instr) =
         | Br_if _ | Br_table _ | Br_on_null _ | Br_on_non_null _ | Br_on_cast _
         | Br_on_cast_fail _ | Br_on_cast_desc_eq _ | Br_on_cast_desc_eq_fail _
         | Throw _ | ThrowRef _ | ContNew _ | ContBind _ | Suspend _ | Return _
-        | Sequence _ | Labelled _ ->
+        | Sequence _ | Labelled _ | Fallthrough ->
             false)
 
 let starts_with_block i = starts_with_block_prec Instruction i
@@ -1018,10 +1018,32 @@ let rec instr prec pp (i : _ instr) =
                                 (match arm.arm_tag with
                                 | Some tag -> identifier pp tag.desc
                                 | None -> operator pp "_");
+                                (match arm.arm_params with
+                                | Some ps ->
+                                    punctuation pp "(";
+                                    list
+                                      ~sep:(fun pp () ->
+                                        punctuation pp ",";
+                                        space pp ())
+                                      (fun pp -> function
+                                        | Some (id : ident) ->
+                                            identifier pp id.desc
+                                        | None -> operator pp "_")
+                                      pp ps.desc;
+                                    punctuation pp ")"
+                                | None -> ());
                                 space pp ();
                                 if arm.arm_ref then (
                                   operator pp "&";
-                                  space pp ());
+                                  space pp ();
+                                  match arm.arm_ref_bind with
+                                  | Some (Some id) ->
+                                      identifier pp id.desc;
+                                      space pp ()
+                                  | Some None ->
+                                      operator pp "_";
+                                      space pp ()
+                                  | None -> ());
                                 punctuation pp "=>";
                                 space pp ();
                                 punctuation pp "{");
@@ -1158,6 +1180,7 @@ let rec instr prec pp (i : _ instr) =
               punctuation pp "]"))
   | Unreachable -> keyword pp "unreachable"
   | Nop -> operator pp "nop"
+  | Fallthrough -> keyword pp "fallthrough"
   | Hole -> operator pp "_"
   | Get x -> identifier pp x.desc
   | Path (x, y) ->
@@ -1423,7 +1446,7 @@ let rec instr prec pp (i : _ instr) =
             ?keys cases default;
           space pp ();
           instr Branch pp i)
-  | Dispatch { index; cases; keys; default; arms } ->
+  | Dispatch { label; typ; index; cases; keys; default; arms } ->
       hvbox pp (fun () ->
           (* Head: [dispatch <index> [ <labels> else <default> ] {], laid out on
              one line or, when too wide, as
@@ -1434,6 +1457,7 @@ let rec instr prec pp (i : _ instr) =
              [bracketed_labels]). *)
           bracketed_labels pp
             ~before:(fun () ->
+              block_label pp label;
               keyword pp "dispatch";
               space pp ();
               (* Parenthesise a non-atomic index: the following '[' would
@@ -1441,6 +1465,12 @@ let rec instr prec pp (i : _ instr) =
               instr Atom pp index;
               space pp ())
             ~after:(fun () ->
+              if need_blocktype typ then (
+                space pp ();
+                box pp ~indent:indent_level (fun () ->
+                    punctuation pp "=>";
+                    space pp ();
+                    blocktype pp typ));
               space pp ();
               punctuation pp "{")
             ?keys cases default;
@@ -1455,7 +1485,7 @@ let rec instr prec pp (i : _ instr) =
                   arms);
             newline pp ());
           punctuation pp "}")
-  | Match { scrutinee; arms; default } ->
+  | Match { label; typ; scrutinee; arms; default } ->
       let arm pat_printer body =
         newline pp ();
         hvbox pp (fun () ->
@@ -1470,11 +1500,18 @@ let rec instr prec pp (i : _ instr) =
       in
       hvbox pp (fun () ->
           box pp (fun () ->
+              block_label pp label;
               keyword pp "match";
               space pp ();
               (* Parenthesise a non-atomic scrutinee: the following '{' would
                  otherwise read as a struct/block continuation. *)
               instr Atom pp scrutinee;
+              if need_blocktype typ then (
+                space pp ();
+                box pp ~indent:indent_level (fun () ->
+                    punctuation pp "=>";
+                    space pp ();
+                    blocktype pp typ));
               space pp ();
               punctuation pp "{");
           indent pp indent_level (fun () ->

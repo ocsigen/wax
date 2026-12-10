@@ -22,7 +22,7 @@ fn norm(p: i32) -> &eq {
     let res: &eq = try &eq {
         throw jsexc(p as &i31);
     } catch {
-        jsexc => { wrap(_); }
+        jsexc => { wrap(_); fallthrough; }
         ocamlexc => { _; }
     };
     res;

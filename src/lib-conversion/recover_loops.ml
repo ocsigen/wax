@@ -57,7 +57,7 @@ let rec refs_instr name (i : location instr) : bool =
            (fun (_, (b : (_ instr list, _) Ast.annotated)) ->
              refs_instrs name b.desc)
            arms
-  | Match { scrutinee; arms; default } ->
+  | Match { scrutinee; arms; default; _ } ->
       refs_instr name scrutinee
       || List.exists
            (fun (_, (b : (_ instr list, _) Ast.annotated)) ->
@@ -130,7 +130,7 @@ let rec refs_instr name (i : location instr) : bool =
       refs_instrs name l
   | Let (_, e) | Return e -> refs_opt name e
   | Unreachable | Nop | Hole | Null | Get _ | Path _ | Char _ | String _ | Int _
-  | Float _ | StructDefault _ ->
+  | Float _ | StructDefault _ | Fallthrough ->
       false
 
 and refs_instrs name l =

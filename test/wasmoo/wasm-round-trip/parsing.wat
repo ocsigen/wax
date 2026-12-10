@@ -316,7 +316,7 @@
                           (local.set $res (global.get $READ_TOKEN))
                           (br $exit))
                         ;; TOKEN_READ:
-                        (block $cont
+                        (block $join
                           (block $default1
                             (local.set $arg
                               (block $arm (result (ref $block))
@@ -339,7 +339,7 @@
                               (global.get $env_lval)
                               (array.get $block (local.get $arg)
                                 (i32.const 1)))
-                            (br $cont))
+                            (br $join))
                           (array.set $block (local.get $env)
                             (global.get $env_curr_char)
                             (array.get $block

@@ -228,6 +228,10 @@ type 'info instr_desc =
      parsed, and the one the keys denote once typed. *)
   | Br_table of label list * (dispatch_key * label) list option * 'info instr
   | Dispatch of {
+      label : label option;
+          (** Names the end of the [dispatch], so [br 'l v] leaves it. *)
+      typ : functype;
+          (** The result type, written [=> T]; empty when void or omitted. *)
       index : 'info instr;
       cases : label list;
       (* The bracket as written when it is keyed, [[k -> 'l, …, else 'd]].
@@ -239,6 +243,10 @@ type 'info instr_desc =
       arms : (label * ('info instr list, location) annotated) list;
     }
   | Match of {
+      label : label option;
+          (** Names the end of the [match], so [br 'l v] leaves it. *)
+      typ : functype;
+          (** The result type, written [=> T]; empty when void or omitted. *)
       scrutinee : 'info instr;
       arms : (match_pattern * ('info instr list, location) annotated) list;
       default : ('info instr list, location) annotated;
@@ -265,6 +273,11 @@ type 'info instr_desc =
           folds it into the [Resume]/[ResumeThrow]/[ResumeThrowRef] it wraps. *)
   | Return of 'info instr option
   | Sequence of 'info instr list
+  | Fallthrough
+      (** [fallthrough;], the last statement of an arm of a [match], [dispatch]
+          or [try] other than the last one: the arm then runs on into the next
+          arm instead of leaving the construct. Only valid there; see
+          {!Ast_utils.arm_exits}. *)
   | Select of 'info instr * 'info instr * 'info instr
   | If_annotation of {
       cond : Wax_wasm.Ast.cond;
@@ -319,7 +332,15 @@ and 'info instr = {
 
 and 'info trycatch_arm = {
   arm_tag : ident option;  (** [None] for the trailing catch-all *)
+  arm_params : (ident option list, location) annotated option;
+      (** [Some bs] when [(b1, …, bn)] was written ([None] in the list for [_]
+          to discard that slot); [None] when omitted (the tag's payload stays on
+          the stack) *)
   arm_ref : bool;  (** [&] arm: the [&exn] is delivered above the payload *)
+  arm_ref_bind : ident option option;
+      (** For an [&] arm: [Some (Some id)] for [& id], [Some None] for [& _],
+          [None] for bare [&] (the [&exn] stays on the stack). Always [None]
+          when [arm_ref = false]. *)
   arm_types : valtype array;
       (** the arm's entry stack — the tag's payload, plus the [&exn] for a [&]
           arm: [[||]] as parsed, filled by the typer for [To_wasm]'s re-lowering

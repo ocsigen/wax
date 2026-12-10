@@ -84,6 +84,7 @@
     1x Expecting '!', 'fn', or a heap type.
     2x Expecting '&' or '->'.
     2x Expecting '&' or '=>'.
+    1x Expecting '&', '=>', or a binding list.
     1x Expecting ''' or an identifier.
     1x Expecting ''', '->', ';', or '{'.
     1x Expecting ''', ':', '{', or a function type.
@@ -94,9 +95,12 @@
     1x Expecting '(', '=', ']', or an attribute guard.
        <_>This '[' opens the enclosing construct.
     9x Expecting '('.
-    3x Expecting ')' or ','.
+    4x Expecting ')' or ','.
     1x Expecting ')' or a call target.
     1x Expecting ')' or a call target.
+       <_>This '(' opens the enclosing construct.
+    1x Expecting ')' or a catch binding.
+    1x Expecting ')' or a catch binding.
        <_>This '(' opens the enclosing construct.
     1x Expecting ')' or a condition.
     1x Expecting ')' or a condition.
@@ -163,7 +167,7 @@
     2x Expecting ';', '}', a catch clause, or a catch-all clause.
        <_>This '{' opens the enclosing construct.
     2x Expecting ';', '}', or a dispatch arm.
-    1x Expecting ';', '}', or a dispatch arm.
+    2x Expecting ';', '}', or a dispatch arm.
        <_>This '{' opens the enclosing construct.
     2x Expecting ';', '}', or a module field.
     1x Expecting ';', '}', or a module field.
@@ -171,7 +175,7 @@
     2x Expecting ';', '}', or an import item.
     1x Expecting ';', '}', or an import item.
        <_>This '{' opens the enclosing construct.
-    1x Expecting ';', a default arm, or a match arm.
+    2x Expecting ';', a default arm, or a match arm.
    13x Expecting ';'.
     1x Expecting '=' or '@'.
     1x Expecting '=' or ']'.
@@ -179,7 +183,9 @@
     2x Expecting '=', ']', or an attribute guard.
        <_>This '[' opens the enclosing construct.
     4x Expecting '='.
-    6x Expecting '=>'.
+    2x Expecting '=>' or '{'.
+    2x Expecting '=>' or a catch binding.
+    7x Expecting '=>'.
     1x Expecting '?', a cast type, or a descriptor operand.
     2x Expecting '?', a descriptor operand, or a reference type.
     1x Expecting '@'.
@@ -200,7 +206,7 @@
        <_>This '[' opens the enclosing construct.
     1x Expecting ']', an array body, or an identifier.
        <_>This '[' opens the enclosing construct.
-   13x Expecting ']'.
+   14x Expecting ']'.
        <_>This '[' opens the enclosing construct.
     4x Expecting 'catch'.
     1x Expecting 'describes', 'descriptor', 'open', a composite type, or a value type.
@@ -212,7 +218,7 @@
     2x Expecting 'else', 'if', 'import', or an identifier.
     1x Expecting 'if'.
     2x Expecting 'import' or an identifier.
-    6x Expecting '{'.
+    9x Expecting '{'.
     1x Expecting '|'.
     1x Expecting '}' or a data item.
     4x Expecting '}' or a data item.
@@ -224,11 +230,12 @@
     1x Expecting '}' or a type definition.
     1x Expecting '}' or a type definition.
        <_>This '{' opens the enclosing construct.
-    8x Expecting '}'.
+    9x Expecting '}'.
        <_>This '{' opens the enclosing construct.
     8x Expecting a block or a block type.
-    1x Expecting a block type.
-   25x Expecting a block.
+    3x Expecting a block type.
+   29x Expecting a block.
+    1x Expecting a catch binding.
     4x Expecting a composite type.
     4x Expecting a condition expression.
     1x Expecting a condition literal.
@@ -262,13 +269,13 @@
     7x Expecting a value type.
     2x Expecting an address type.
     3x Expecting an attribute expression.
-   67x Expecting an expression.
+   69x Expecting an expression.
    12x Expecting an identifier.
-    1x Expecting an index expression or case labels.
+    2x Expecting an index expression or case labels.
     1x Expecting an index expression.
     6x Expecting an integer.
     1x Expecting an on-clause list.
-   31x Expecting an operator, a postfix operator ('.', '[', '(', '!', 'as', 'is', 'on', or '?'), or the end of the expression.
+   33x Expecting an operator, a postfix operator ('.', '[', '(', '!', 'as', 'is', 'on', or '?'), or the end of the expression.
     1x Expecting an operator, a postfix operator ('.', '[', '(', '!', 'as', 'is', 'on', or '?'), or the end of the expression.
        <_>This '(' opens the enclosing construct.
     2x Expecting case labels.
