@@ -112,27 +112,69 @@ ascribed type:
   hole-value.wax:13:6: error: This expression has type '&any' but is expected to have type '&extern'.
   [128]
 
-A reference is checked up to nullability, and a bottom ascription not at all:
-the decompiler states an instruction's non-null type over a nullable value,
-and pins '(_ : &?none)' under a conditional annotation over a value of any
-hierarchy. (Neither exception looks at the consumer, so a lie a consumer does
-depend on, a nullable value returned as '(_ : &any)', still passes the check.)
+A reference is checked by what its consumer demands. Where the ascribed type
+is passed on (a result, an argument, a binding, the stack), the value must fit
+it, nullability included; a cast needs the hierarchy of a bottom ascription:
+
+  $ cat > hole-passed.wax <<'WAX'
+  > fn f(x: &?any) -> &any {
+  >     x;
+  >     (_ : &any)
+  > }
+  > fn g(a: &any) {}
+  > fn h(x: &?any) {
+  >     x;
+  >     g((_ : &any));
+  > }
+  > type s = { f: i32 };
+  > fn k(x: &extern) -> &?s {
+  >     x;
+  >     (_ : &?none) as &?s
+  > }
+  > WAX
+  $ wax check --error-format short hole-passed.wax
+  hole-passed.wax:3:6: error: This expression has type '&?any' but is expected to have type '&any'.
+  hole-passed.wax:8:8: error: This expression has type '&?any' but is expected to have type '&any'.
+  hole-passed.wax:13:6: error: This expression has type '&extern' but is expected to have type '&?none'.
+  [128]
+
+Elsewhere nullability is not compared, as an access, a call or a conversion
+takes a nullable reference and the decompiler states its non-null type over
+one; nor is a bottom ascription under '!' or '==', which the decompiler pins
+under a conditional annotation over a value of any hierarchy:
 
   $ cat > hole-literal.wax <<'WAX'
   > fn f() -> f32 {
   >     1;
   >     (_ : f64) as f32
   > }
-  > fn g(x: &?any) -> i32 {
+  > type s = { f: i32 };
+  > fn g(x: &?s) -> i32 {
   >     x;
-  >     !(_ : &any)
+  >     _ = !(_ : &s);
+  >     x;
+  >     (_ : &s).f
   > }
   > fn h(x: &?extern) -> i32 {
   >     x;
   >     !(_ : &?none)
   > }
+  > fn k(x: &?extern) -> &extern {
+  >     x;
+  >     (_ : &?noextern) as &extern
+  > }
   > WAX
   $ wax hole-literal.wax -f wat
   (func $f (result f32) (f64.const 1) (f32.demote_f64))
-  (func $g (param $x anyref) (result i32) (local.get $x) (ref.is_null))
+  (type $s (struct (field $f i32)))
+  (func $g (param $x (ref null $s)) (result i32)
+    (local.get $x)
+    (drop (ref.is_null))
+    (local.get $x)
+    (struct.get $s $f)
+  )
   (func $h (param $x externref) (result i32) (local.get $x) (ref.is_null))
+  (func $k (param $x externref) (result (ref extern))
+    (local.get $x)
+    (ref.cast (ref extern))
+  )

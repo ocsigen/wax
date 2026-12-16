@@ -3914,27 +3914,28 @@ let check_type ctx i ty =
    without consuming it (see the Hole case of [type_cast]). The ascribed type
    selects the consumer's instruction (the width of a numeric operation, the
    type of a field or element access or of a [call_ref], the hierarchy of a
-   cast or conversion), so a mismatch compiles to invalid Wasm:
-   [(1.0 : f32); (_ : f64) as f32] lowers to an [f32.demote_f64] of an [f32].
+   cast or conversion) and is the type the expression passes on, so a value
+   that does not fit compiles to invalid Wasm: [(1.0 : f32); (_ : f64) as f32]
+   lowers to an [f32.demote_f64] of an [f32].
 
    A numeric value or ascription is checked in full; a flexible literal is
    settled at [ty], as a consuming hole would settle it. A reference value is
-   checked against [ty] made nullable, without pinning it, with two exceptions
-   the decompiler's pins rely on (the backing-scan grid exercises both):
-   - Nullability is not compared: a receiver, callee or conversion source pin
-     states its instruction's non-null type over a nullable residual, which
-     the instruction accepts.
-   - A bottom ascription ([&?none] and kin) is not checked: it is the claim-free
-     pin whose hole reads, under an unequal conditional annotation, the
-     polymorphic floor in one configuration and a residual of any hierarchy in
-     another, under a consumer that does not depend on its type
-     ([ref.is_null]).
+   checked without pinning it, by what its consumer demands ([demand], see
+   {!Typing_env.hole_demand}), as the decompiler's pins state less than [ty]
+   in two ways the backing-scan grid exercises:
+   - A receiver, callee or conversion-source pin states its instruction's
+     non-null type over a nullable value, which the instruction accepts: where
+     nothing passes the type on, nullability is not compared.
+   - A bottom ascription ([&?none] and kin) is the claim-free pin whose hole
+     reads, under an unequal conditional annotation, the polymorphic floor in
+     one configuration and a value of another hierarchy in another, under a
+     consumer that takes it anyway: [ref.is_null] any reference, and [ref.eq]
+     even a non-[eq] one in the configuration that does not reach it (see the
+     [RefEq] case of [From_wasm]). It is checked only where its hierarchy
+     matters (a cast) or its type is passed on.
    A polymorphic, bottom-reference, null or poisoned value is left alone, so
-   it is not pinned. Both exceptions are blind to the consumer, so they leave
-   hand-written lies open where the consumer does depend on them: a nullable
-   value under a non-null ascription that is returned or passed on, and a bottom
-   ascription under [==] or a cast. *)
-let check_ascribed_hole ctx ~location value ty =
+   it is not pinned. *)
+let check_ascribed_hole ctx ~location ~demand value ty =
   let numeric : inferred_type -> bool = function
     | Valtype { internal = I32 | I64 | F32 | F64 | V128; _ }
     | Number | Int | LargeInt | Float ->
@@ -3948,22 +3949,57 @@ let check_ascribed_hole ctx ~location value ty =
   let v = Cell.get value in
   match (v, Cell.get ty) with
   | ( Valtype { internal = Ref _ as r; _ },
-      Valtype { internal = Ref { typ = heap; _ }; _ } ) -> (
-      match heap with
-      | None_ | NoFunc | NoExtern | NoExn | NoCont -> ()
-      | _ ->
-          if
-            not
-              (Wax_wasm.Types.val_subtype (subtyping_info ctx) r
-                 (Ref { nullable = true; typ = heap }))
-          then
-            Error.expression_type_mismatch ctx.diagnostics ~location
-              ~provided:value ~expected:ty)
+      Valtype { internal = Ref { typ = heap; _ } as t; _ } ) -> (
+      let fits target =
+        Wax_wasm.Types.val_subtype (subtyping_info ctx) r target
+      in
+      let nullable heap : Wax_wasm.Types.Internal.valtype =
+        Ref { nullable = true; typ = heap }
+      in
+      let top : Wax_wasm.Types.Internal.heaptype option =
+        match heap with
+        | None_ -> Some Any
+        | NoFunc -> Some Func
+        | NoExtern -> Some Extern
+        | NoExn -> Some Exn
+        | NoCont -> Some Cont
+        | _ -> None
+      in
+      let report expected =
+        Error.expression_type_mismatch ctx.diagnostics ~location ~provided:value
+          ~expected
+      in
+      match demand with
+      | Hole_any_ref -> ()
+      | Hole_eq -> if top = None && not (fits (nullable Eq)) then report ty
+      | Hole_cast ->
+          if not (fits (nullable (Option.value ~default:heap top))) then
+            report ty
+      | Hole_default ->
+          if top = None && not (fits (nullable heap)) then report ty
+      | Hole_bound -> if not (fits t) then report ty
+      | Hole_expected expected -> (
+          match Cell.get expected with
+          | Valtype { internal = Ref _ as e; _ } ->
+              if not (fits e) then report expected
+          | _ -> if top = None && not (fits (nullable heap)) then report ty))
   | _ ->
       if checked v && (numeric v || numeric (Cell.get ty)) then
         if not (subtype ctx value ty) then
           Error.expression_type_mismatch ctx.diagnostics ~location
             ~provided:value ~expected:ty
+
+(* Run [m], the typing of [operand], with [demand] on the value of [operand]
+   when it is itself an ascribed hole (see [check_ascribed_hole]). An outer
+   consumer's demand stands: the hole is its operand. *)
+let with_hole_demand ctx demand (operand : _ instr) m st =
+  match (operand.desc, !(ctx.hole_demand)) with
+  | Cast ({ desc = Hole; _ }, Ascribed _), Hole_default ->
+      ctx.hole_demand := demand;
+      Fun.protect
+        ~finally:(fun () -> ctx.hole_demand := Hole_default)
+        (fun () -> m st)
+  | _ -> m st
 
 (* [standalone_valtype] is context-independent (its only reference result is the
    built-in [None_] bottom), so the typer's ctx-threading call sites delegate to
@@ -7719,8 +7755,13 @@ and type_arith ctx i =
      unary ([-a], [a as i64]) form. *)
   match i.desc with
   | BinOp (op, i1, i2) ->
-      let* i1' = typed ctx i1 in
-      let* i2' = typed ctx i2 in
+      let operand i =
+        match op.desc with
+        | Eq | Ne -> with_hole_demand ctx Hole_eq i (typed ctx i)
+        | _ -> typed ctx i
+      in
+      let* i1' = operand i1 in
+      let* i2' = operand i2 in
       (* Snapshot BEFORE the arms below: they unify an [Error] operand cell onto
          the other operand's type (recovery), which erases the poison. *)
       let poisoned_operand =
@@ -7964,7 +8005,11 @@ and type_arith ctx i =
       let ty = if poisoned_operand then Cell.make Error else ty in
       return_expression i (BinOp (op, i1', i2')) ty
   | UnOp (op, i') ->
-      let* i' = instruction ctx i' in
+      let* i' =
+        match op.desc with
+        | Not -> with_hole_demand ctx Hole_any_ref i' (instruction ctx i')
+        | Neg | Pos | BitNot -> instruction ctx i'
+      in
       let typ = expression_type ctx i' in
       let ty =
         match Cell.get typ with
@@ -8094,7 +8139,9 @@ and type_cast ?(pin = false) ctx i =
                ([check_ascribed_hole]). *)
             let* value = peek_parameter in
             Option.iter
-              (fun value -> check_ascribed_hole ctx ~location:i'.info value ty)
+              (fun value ->
+                check_ascribed_hole ctx ~location:i'.info
+                  ~demand:!(ctx.hole_demand) value ty)
               value;
             let* i' = return_expression i' Hole (Cell.make Unknown) in
             check_type ctx i' ty;
@@ -8173,7 +8220,7 @@ and type_cast ?(pin = false) ctx i =
       let inner_cast_type =
         match i'.desc with Cast (_, t) -> Some t | _ -> None
       in
-      let* i' = instruction ctx i' in
+      let* i' = with_hole_demand ctx Hole_cast i' (instruction ctx i') in
       (* The inner cast type to RE-INSERT if it was dropped below (i.e. the result
          is no longer a cast) and dropping it would lose the outer instruction. The
          wrap is applied at the final kept-cast return, NOT here, so it does not
@@ -8634,7 +8681,9 @@ and type_cast ?(pin = false) ctx i =
         Error.invalid_cast ctx.diagnostics ~location:(snd value'.info) ty';
       return_expression i (CastDesc (value', nullable, d')) ty
   | Test (operand, ty) ->
-      let* i' = instruction ctx operand in
+      let* i' =
+        with_hole_demand ctx Hole_cast operand (instruction ctx operand)
+      in
       if is_cont_heaptype ctx ty.typ then
         Error.invalid_cast_type ctx.diagnostics ~location:i.info;
       (* The operand's natural type, before the check below concretises it. *)
@@ -9181,7 +9230,14 @@ and type_let ctx i =
             (Let ([ (name_opt, if drop then None else Some annot) ], Some i'))
             [||])
   | Let (bindings, Some i') ->
-      let* i' = instruction ctx i' in
+      let* i' =
+        let demand =
+          match bindings with
+          | [ (None, None) ] -> Hole_any_ref
+          | _ -> Hole_bound
+        in
+        with_hole_demand ctx demand i' (instruction ctx i')
+      in
       let bindings =
         match bindings with
         | [ binding ] ->
@@ -10665,6 +10721,10 @@ and type_simd_free_intrinsic_call ctx i func ns (name : Ast.ident) args =
    fit [expected] too. *)
 and check_instruction ctx expected (i : location instr) =
   match i.desc with
+  | Cast ({ desc = Hole; _ }, Ascribed _)
+    when match Cell.get expected with Valtype _ -> true | _ -> false ->
+      with_hole_demand ctx (Hole_expected expected) i
+        (check_instruction_typed ctx expected i)
   | Block _ | Dispatch _ | Match _ | Loop _ | While _ | If _ | TryTable _
   | Try _ | TryCatch _ | Select _
     when Hashtbl.length ctx.declared_choices > 0 ->
@@ -12676,7 +12736,11 @@ and toplevel_instruction ctx i : stack -> stack * 'b =
       let* res = with_holes ctx i (fun () -> instruction ctx i) in
       return res |> unreachable
   | _ ->
-      let* res = with_holes ctx i (fun () -> instruction ctx i) in
+      (* A statement's value goes to the stack at its own type. *)
+      let* res =
+        with_holes ctx i (fun () ->
+            with_hole_demand ctx Hole_bound i (instruction ctx i))
+      in
       return res
 
 (* Check that each [try_table] catch clause forwards the right value types to its
@@ -13013,7 +13077,10 @@ and block_contents ctx results l =
                cell is the value's own natural type, so the caller can snapshot it
                ([None]). *)
             ctx.divergent := None;
-            let* i' = with_holes ctx i (fun () -> instruction ctx i) in
+            let* i' =
+              with_holes ctx i (fun () ->
+                  with_hole_demand ctx Hole_bound i (instruction ctx i))
+            in
             begin match (!(ctx.divergent), Cell.get results.(0)) with
             | Some (loc, inner), Collecting cs when loc == snd i'.info ->
                 (* A nested construct that never completes, its value going to
@@ -15521,6 +15588,7 @@ let type_configuration ?(warn_unused = false) ?(build = true) ?forms
       locals = StringMap.empty;
       warn_unused;
       polymorphic_values = ref [];
+      hole_demand = ref Hole_default;
       missing_holes = ref [];
       unresolved_label = ref false;
       read_locals = ref IntSet.empty;

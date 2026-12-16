@@ -164,6 +164,21 @@ type missing_batch = {
   hole_expected : int;
 }
 
+(** What the consumer of an ascribed hole [(_ : t)] demands of the value the
+    hole stands for, which the ascription grounds without consuming. Set by the
+    consumer around the typing of an operand that is itself an ascribed hole. *)
+type hole_demand =
+  | Hole_default
+      (** No particular consumer: a reference is checked up to nullability, and
+          a bottom ascription not at all. *)
+  | Hole_expected of Infer.inferred_type Infer.Cell.t
+      (** Checked against this expected type: the value must fit it. *)
+  | Hole_bound
+      (** Bound to a local, or left on the stack, at the ascribed type. *)
+  | Hole_any_ref  (** Any reference will do ([ref.is_null], a drop). *)
+  | Hole_eq  (** An operand of [ref.eq]. *)
+  | Hole_cast  (** The operand of a cast, a type test or a conversion. *)
+
 type module_context = {
   diagnostics : Wax_utils.Diagnostic.context;
   warn_unused : bool;
@@ -225,6 +240,7 @@ type module_context = {
   mutable initialized_locals : StringSet.t;
   mutable deferred_uninit : Ast.ident list ref list;
   polymorphic_values : Infer.inferred_type Infer.Cell.t list ref;
+  hole_demand : hole_demand ref;
   missing_holes : (Infer.inferred_type Infer.Cell.t * missing_batch) list ref;
   unresolved_label : bool ref;
   read_locals : IntSet.t ref;

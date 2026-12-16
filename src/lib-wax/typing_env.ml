@@ -244,6 +244,22 @@ type missing_batch = {
   hole_expected : int;
 }
 
+(* What the consumer of an ascribed hole [(_ : t)] demands of the value the
+   hole stands for, which the ascription grounds without consuming (see
+   [check_ascribed_hole] in the typer). Set by the consumer around the typing
+   of an operand that is itself an ascribed hole. *)
+type hole_demand =
+  | Hole_default
+    (* No particular consumer: a reference is checked up to nullability, and
+       a bottom ascription not at all. *)
+  | Hole_expected of inferred_type Cell.t
+    (* Checked against this expected type: the value must fit it. *)
+  | Hole_bound
+    (* Bound to a local, or left on the stack, at the ascribed type. *)
+  | Hole_any_ref (* Any reference will do ([ref.is_null], a drop). *)
+  | Hole_eq (* An operand of [ref.eq]. *)
+  | Hole_cast (* The operand of a cast, a type test or a conversion. *)
+
 type module_context = {
   (* --- Diagnostics and whole-run configuration --- *)
   diagnostics : Wax_utils.Diagnostic.context;
@@ -403,6 +419,10 @@ type module_context = {
          code ([pop_any]). Its type is whatever its use defaults it to, so a
          hole holding one picks no operation's form ([record_configuration_forms]
          in the typer). Shared by the whole module, unlike [missing_holes]. *)
+  hole_demand : hole_demand ref;
+      (* The demand on the value of the ascribed hole being typed, if its
+         consumer set one (see [hole_demand]). Shared by the [{ ctx with … }]
+         copies, as the consumer and the hole may sit in different ones. *)
   missing_holes : (inferred_type Cell.t * missing_batch) list ref;
       (* The placeholder cell of each pending-value underflow ([pop_many] on an
          empty stack), with its counts: the hole that consumes the cell reports
