@@ -951,13 +951,29 @@ if [ -n "$waxf" ] && [ -n "$watf" ]; then
     # cast or an ascription can name an alias in Wax ([x as d], [(e : d)]) but
     # not in the wat it lowers to (an instruction such as [f64.promote_f32], or
     # nothing), so an alias only such a use names is unreferenced in the wat.
-    # Both linters are right about their own input. Dropped only when EVERY
-    # [unused-field] the wat form reports is about a type alias.
-    if printf '%s\n' "$only_wat" | grep -qxF 'unused-field' \
-       && ! timeout -k 5 "$TIMEOUT" "$WAX" check -W all=warning \
-            --error-format short "$watf" 2>&1 \
-          | grep -F '[unused-field]' | grep -qv "The type alias '"; then
-      only_wat="$(printf '%s\n' "$only_wat" | grep -vxF 'unused-field' || true)"
+    # Both linters are right about their own input. The same holds for a
+    # constant used as a key of a keyed [dispatch] or [br_table] bracket
+    # ([K -> 'a]): the key is folded into the table, so a global only keys name
+    # is unreferenced in the wat. Dropped only when EVERY [unused-field] the wat
+    # form reports is about a type alias, or about a global the wax form writes
+    # as a key ([NAME ->]).
+    if printf '%s\n' "$only_wat" | grep -qxF 'unused-field'; then
+      unexplained=0
+      while IFS= read -r msg; do
+        case "$msg" in
+          *"The type alias '"*) ;;
+          *"The global '\$"*)
+            g="${msg#*The global \'\$}"; g="${g%%\'*}"
+            ge="$(printf '%s' "$g" | sed 's/[][\.*^$+?(){}|/]/\\&/g')"
+            grep -qE "(^|[^[:alnum:]_])${ge}[[:space:]]*->" "$waxf" \
+              || unexplained=1 ;;
+          *) unexplained=1 ;;
+        esac
+      done < <(timeout -k 5 "$TIMEOUT" "$WAX" check -W all=warning \
+                 --error-format short "$watf" 2>&1 | grep -F '[unused-field]')
+      if [ "$unexplained" = 0 ]; then
+        only_wat="$(printf '%s\n' "$only_wat" | grep -vxF 'unused-field' || true)"
+      fi
     fi
     if [ -n "$only_wax" ] || [ -n "$only_wat" ]; then
       dw="$(printf '%s' "$only_wax" | paste -sd, -)"
