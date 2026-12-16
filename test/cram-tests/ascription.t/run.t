@@ -105,16 +105,38 @@ ascribed type:
   >     x;
   >     (_ : &extern) as &any
   > }
+  > fn i(x: &u) -> i32 {
+  >     x;
+  >     !(_ : &s)
+  > }
+  > fn j(x: &u) {
+  >     x;
+  >     _ = (_ : &s);
+  > }
+  > fn k(x: &u, y: &?eq) -> i32 {
+  >     x;
+  >     (_ : &s) == y
+  > }
+  > fn take(a: &any) {}
+  > fn l(x: &u) {
+  >     x;
+  >     take((_ : &s));
+  > }
   > WAX
   $ wax check --error-format short hole-value.wax
   hole-value.wax:3:6: error: This expression has type 'f32' but is expected to have type 'f64'.
   hole-value.wax:9:6: error: This expression has type '&u' but is expected to have type '&s'.
   hole-value.wax:13:6: error: This expression has type '&any' but is expected to have type '&extern'.
+  hole-value.wax:17:7: error: This expression has type '&u' but is expected to have type '&s'.
+  hole-value.wax:21:10: error: This expression has type '&u' but is expected to have type '&s'.
+  hole-value.wax:25:6: error: This expression has type '&u' but is expected to have type '&s'.
+  hole-value.wax:30:11: error: This expression has type '&u' but is expected to have type '&s'.
   [128]
 
-A reference is checked by what its consumer demands. Where the ascribed type
-is passed on (a result, an argument, a binding, the stack), the value must fit
-it, nullability included; a cast needs the hierarchy of a bottom ascription:
+A reference is further checked by what its consumer demands. Where the
+ascribed type is passed on (a result, an argument, a binding, the stack, a
+branch, a thrown value, a '?:' branch), the value must fit it, nullability
+included; a cast needs the hierarchy of a bottom ascription:
 
   $ cat > hole-passed.wax <<'WAX'
   > fn f(x: &?any) -> &any {
@@ -131,11 +153,29 @@ it, nullability included; a cast needs the hierarchy of a bottom ascription:
   >     x;
   >     (_ : &?none) as &?s
   > }
+  > fn m(x: &?any) -> &any {
+  >     'l: do &any {
+  >         x;
+  >         br 'l (_ : &any);
+  >     }
+  > }
+  > tag e(&any);
+  > fn n(x: &?any) {
+  >     x;
+  >     throw e((_ : &any));
+  > }
+  > fn o(x: &?any, y: &any, c: i32) -> &any {
+  >     x;
+  >     c ? (_ : &any) : y
+  > }
   > WAX
   $ wax check --error-format short hole-passed.wax
   hole-passed.wax:3:6: error: This expression has type '&?any' but is expected to have type '&any'.
   hole-passed.wax:8:8: error: This expression has type '&?any' but is expected to have type '&any'.
   hole-passed.wax:13:6: error: This expression has type '&extern' but is expected to have type '&?none'.
+  hole-passed.wax:18:16: error: This expression has type '&?any' but is expected to have type '&any'.
+  hole-passed.wax:24:14: error: This expression has type '&?any' but is expected to have type '&any'.
+  hole-passed.wax:28:10: error: This expression has type '&?any' but is expected to have type '&any'.
   [128]
 
 Elsewhere nullability is not compared, as an access, a call or a conversion

@@ -3920,7 +3920,8 @@ let check_type ctx i ty =
 
    A numeric value or ascription is checked in full; a flexible literal is
    settled at [ty], as a consuming hole would settle it. A reference value is
-   checked without pinning it, by what its consumer demands ([demand], see
+   checked without pinning it against [ty] made nullable, a bottom ascription
+   excepted, and further by what its consumer demands ([demand], see
    {!Typing_env.hole_demand}), as the decompiler's pins state less than [ty]
    in two ways the backing-scan grid exercises:
    - A receiver, callee or conversion-source pin states its instruction's
@@ -3933,6 +3934,8 @@ let check_type ctx i ty =
      even a non-[eq] one in the configuration that does not reach it (see the
      [RefEq] case of [From_wasm]). It is checked only where its hierarchy
      matters (a cast) or its type is passed on.
+   The value of a drop, [ref.is_null] or [ref.eq] is not passed on, so it
+   takes the default demand.
    A polymorphic, bottom-reference, null or poisoned value is left alone, so
    it is not pinned. *)
 let check_ascribed_hole ctx ~location ~demand value ty =
@@ -3969,20 +3972,20 @@ let check_ascribed_hole ctx ~location ~demand value ty =
         Error.expression_type_mismatch ctx.diagnostics ~location ~provided:value
           ~expected
       in
+      let default () = top = None && not (fits (nullable heap)) in
       match demand with
-      | Hole_any_ref -> ()
-      | Hole_eq -> if top = None && not (fits (nullable Eq)) then report ty
+      | Hole_default -> if default () then report ty
       | Hole_cast ->
           if not (fits (nullable (Option.value ~default:heap top))) then
             report ty
-      | Hole_default ->
-          if top = None && not (fits (nullable heap)) then report ty
       | Hole_bound -> if not (fits t) then report ty
       | Hole_expected expected -> (
-          match Cell.get expected with
-          | Valtype { internal = Ref _ as e; _ } ->
-              if not (fits e) then report expected
-          | _ -> if top = None && not (fits (nullable heap)) then report ty))
+          if default () then report ty
+          else
+            match Cell.get expected with
+            | Valtype { internal = Ref _ as e; _ } ->
+                if not (fits e) then report expected
+            | _ -> ()))
   | _ ->
       if checked v && (numeric v || numeric (Cell.get ty)) then
         if not (subtype ctx value ty) then
@@ -6527,9 +6530,10 @@ and instruction_typed ctx i : _ hole_st -> _ hole_st * (_ array * _) instr =
       Typing_lint.lint_select_order ctx i1 i2 i3;
       (* Emission order is the two branch values then the condition (the [select]
          pops the condition last), so type them in that order for the hole
-         slices and hole-order check. *)
-      let* i2' = typed ctx i2 in
-      let* i3' = typed ctx i3 in
+         slices and hole-order check. A branch value is passed on at its own
+         type. *)
+      let* i2' = with_hole_demand ctx Hole_bound i2 (typed ctx i2) in
+      let* i3' = with_hole_demand ctx Hole_bound i3 (typed ctx i3) in
       let* i1' = typed ctx i1 in
       check_type ctx i1' i32_cell;
       let*! ty =
@@ -7755,13 +7759,8 @@ and type_arith ctx i =
      unary ([-a], [a as i64]) form. *)
   match i.desc with
   | BinOp (op, i1, i2) ->
-      let operand i =
-        match op.desc with
-        | Eq | Ne -> with_hole_demand ctx Hole_eq i (typed ctx i)
-        | _ -> typed ctx i
-      in
-      let* i1' = operand i1 in
-      let* i2' = operand i2 in
+      let* i1' = typed ctx i1 in
+      let* i2' = typed ctx i2 in
       (* Snapshot BEFORE the arms below: they unify an [Error] operand cell onto
          the other operand's type (recovery), which erases the poison. *)
       let poisoned_operand =
@@ -8005,11 +8004,7 @@ and type_arith ctx i =
       let ty = if poisoned_operand then Cell.make Error else ty in
       return_expression i (BinOp (op, i1', i2')) ty
   | UnOp (op, i') ->
-      let* i' =
-        match op.desc with
-        | Not -> with_hole_demand ctx Hole_any_ref i' (instruction ctx i')
-        | Neg | Pos | BitNot -> instruction ctx i'
-      in
+      let* i' = instruction ctx i' in
       let typ = expression_type ctx i' in
       let ty =
         match Cell.get typ with
@@ -9231,12 +9226,9 @@ and type_let ctx i =
             [||])
   | Let (bindings, Some i') ->
       let* i' =
-        let demand =
-          match bindings with
-          | [ (None, None) ] -> Hole_any_ref
-          | _ -> Hole_bound
-        in
-        with_hole_demand ctx demand i' (instruction ctx i')
+        match bindings with
+        | [ (None, None) ] -> instruction ctx i'
+        | _ -> with_hole_demand ctx Hole_bound i' (instruction ctx i')
       in
       let bindings =
         match bindings with
@@ -9349,7 +9341,7 @@ and type_exception ctx i =
      exnref ([ThrowRef]). *)
   match i.desc with
   | Throw (tag, l) ->
-      let* l' = instructions ctx l in
+      let* l' = instructions ~demand:Hole_bound ctx l in
       (let>@ { params; results } = Tbl.find ctx.diagnostics ctx.tags tag in
        if results <> [||] then
          Error.tag_with_results ctx.diagnostics ~location:tag.info;
@@ -11860,8 +11852,9 @@ and check_against ctx expected i =
          surrounding context pins), [subtype] validates the value against it
          per-delivery, so [check_subtype] reports a [br]/catch carrying the wrong
          type precisely at its site; a fully-inferred cell ([declared = None])
-         records without constraint, so this never fires spuriously. *)
-      let* i' = instruction ctx i in
+         records without constraint, so this never fires spuriously. The
+         value is delivered at its own type, as a block's trailing value. *)
+      let* i' = with_hole_demand ctx Hole_bound i (instruction ctx i) in
       check_subtype ctx ~location:(snd i'.info) (expression_type ctx i') ty;
       return i'
   | [| ty |] ->
@@ -12289,16 +12282,21 @@ and type_wide_arith_call ctx i func ns name args =
              args' ))
         [| valtype_cell i64_valtype; valtype_cell i64_valtype |]
 
-and instructions ctx l : _ -> _ * _ list =
+and instructions ?demand ctx l : _ -> _ * _ list =
   (* A run of operands emitted left-to-right (call/constructor arguments, a
      [throw] payload, a resume/switch operand list, …): each takes its own
      hole-slice in this same (emission) order, so [typed] also folds in the
-     hole-order check across them. *)
+     hole-order check across them. [demand] is the consumer's demand on an
+     operand that is an ascribed hole ([with_hole_demand]). *)
   match l with
   | [] -> return []
   | i :: r ->
-      let* i' = typed ctx i in
-      let* r' = instructions ctx r in
+      let* i' =
+        match demand with
+        | Some demand -> with_hole_demand ctx demand i (typed ctx i)
+        | None -> typed ctx i
+      in
+      let* r' = instructions ?demand ctx r in
       return (i' :: r')
 
 (* Like [instructions] but for static immediate operands (SIMD lane indices) that

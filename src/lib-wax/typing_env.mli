@@ -169,14 +169,13 @@ type missing_batch = {
     consumer around the typing of an operand that is itself an ascribed hole. *)
 type hole_demand =
   | Hole_default
-      (** No particular consumer: a reference is checked up to nullability, and
-          a bottom ascription not at all. *)
+      (** Any other consumer, such as [ref.is_null], [ref.eq] or a drop, which
+          pass nothing on: a reference is checked up to nullability, and a
+          bottom ascription not at all. *)
   | Hole_expected of Infer.inferred_type Infer.Cell.t
-      (** Checked against this expected type: the value must fit it. *)
+      (** Checked against this expected type: the value must fit it too. *)
   | Hole_bound
       (** Bound to a local, or left on the stack, at the ascribed type. *)
-  | Hole_any_ref  (** Any reference will do ([ref.is_null], a drop). *)
-  | Hole_eq  (** An operand of [ref.eq]. *)
   | Hole_cast  (** The operand of a cast, a type test or a conversion. *)
 
 type module_context = {
