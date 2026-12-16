@@ -3910,6 +3910,61 @@ let check_type ctx i ty =
     Error.expression_type_mismatch ctx.diagnostics ~location:(snd i.info)
       ~provided:ty' ~expected:ty
 
+(* Check the value [value] an ascribed hole [(_ : t)] stands for against [ty],
+   without consuming it (see the Hole case of [type_cast]). The ascribed type
+   selects the consumer's instruction (the width of a numeric operation, the
+   type of a field or element access or of a [call_ref], the hierarchy of a
+   cast or conversion), so a mismatch compiles to invalid Wasm:
+   [(1.0 : f32); (_ : f64) as f32] lowers to an [f32.demote_f64] of an [f32].
+
+   A numeric value or ascription is checked in full; a flexible literal is
+   settled at [ty], as a consuming hole would settle it. A reference value is
+   checked against [ty] made nullable, without pinning it, with two exceptions
+   the decompiler's pins rely on (the backing-scan grid exercises both):
+   - Nullability is not compared: a receiver, callee or conversion source pin
+     states its instruction's non-null type over a nullable residual, which
+     the instruction accepts.
+   - A bottom ascription ([&?none] and kin) is not checked: it is the claim-free
+     pin whose hole reads, under an unequal conditional annotation, the
+     polymorphic floor in one configuration and a residual of any hierarchy in
+     another, under a consumer that does not depend on its type
+     ([ref.is_null]).
+   A polymorphic, bottom-reference, null or poisoned value is left alone, so
+   it is not pinned. Both exceptions are blind to the consumer, so they leave
+   hand-written lies open where the consumer does depend on them: a nullable
+   value under a non-null ascription that is returned or passed on, and a bottom
+   ascription under [==] or a cast. *)
+let check_ascribed_hole ctx ~location value ty =
+  let numeric : inferred_type -> bool = function
+    | Valtype { internal = I32 | I64 | F32 | F64 | V128; _ }
+    | Number | Int | LargeInt | Float ->
+        true
+    | _ -> false
+  in
+  let checked : inferred_type -> bool = function
+    | Unknown | Error | Collecting _ -> false
+    | _ -> true
+  in
+  let v = Cell.get value in
+  match (v, Cell.get ty) with
+  | ( Valtype { internal = Ref _ as r; _ },
+      Valtype { internal = Ref { typ = heap; _ }; _ } ) -> (
+      match heap with
+      | None_ | NoFunc | NoExtern | NoExn | NoCont -> ()
+      | _ ->
+          if
+            not
+              (Wax_wasm.Types.val_subtype (subtyping_info ctx) r
+                 (Ref { nullable = true; typ = heap }))
+          then
+            Error.expression_type_mismatch ctx.diagnostics ~location
+              ~provided:value ~expected:ty)
+  | _ ->
+      if checked v && (numeric v || numeric (Cell.get ty)) then
+        if not (subtype ctx value ty) then
+          Error.expression_type_mismatch ctx.diagnostics ~location
+            ~provided:value ~expected:ty
+
 (* [standalone_valtype] is context-independent (its only reference result is the
    built-in [None_] bottom), so the typer's ctx-threading call sites delegate to
    the pure {!Typing_env.standalone_valtype}; the [ctx] is kept for call-site
@@ -4616,6 +4671,11 @@ let pop_parameter st =
   match st.pending with
   | x :: r -> ({ st with pending = r }, x)
   | [] -> (st, Cell.make Error)
+
+(* The value the next hole stands for, left reserved (see the ascribed hole in
+   [type_cast]). *)
+let peek_parameter st =
+  match st.pending with x :: _ -> (st, Some x) | [] -> (st, None)
 
 (* Report the underflow behind the value a hole just consumed, if it was one of
    the placeholders [pop_any] recorded: the report points at the hole itself,
@@ -8029,7 +8089,13 @@ and type_cast ?(pin = false) ctx i =
                ([(select (result nullref))] for a bare [(select)], the
                [pushblk] cell). So the hole takes its type from the ascription
                and leaves the value alone. (The reserved-but-unconsumed pending
-               is the leftover [with_holes] tolerates.) *)
+               is the leftover [with_holes] tolerates.) The value is still
+               checked against the ascription, without consuming it
+               ([check_ascribed_hole]). *)
+            let* value = peek_parameter in
+            Option.iter
+              (fun value -> check_ascribed_hole ctx ~location:i'.info value ty)
+              value;
             let* i' = return_expression i' Hole (Cell.make Unknown) in
             check_type ctx i' ty;
             return i'

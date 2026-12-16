@@ -83,3 +83,56 @@ The ternary keeps its own colon:
     (drop (ref.is_null))
     (drop (i64.add (i64.const 1)))
   )
+
+The value an ascribed hole stands for is still checked, as the ascribed type
+picks the consumer's instruction: an f32 under '(_ : f64)' would otherwise
+lower to an f32.demote_f64 of an f32, and a '&u' under '(_ : &s)' to a
+struct.get of the wrong type (fuzz findings). A flexible literal takes the
+ascribed type:
+
+  $ cat > hole-value.wax <<'WAX'
+  > fn f() -> f32 {
+  >     (1.0 : f32);
+  >     (_ : f64) as f32
+  > }
+  > type s = { f: i32 };
+  > type u = { g: i64 };
+  > fn g(x: &u) -> i32 {
+  >     x;
+  >     (_ : &s).f
+  > }
+  > fn h(x: &any) -> &any {
+  >     x;
+  >     (_ : &extern) as &any
+  > }
+  > WAX
+  $ wax check --error-format short hole-value.wax
+  hole-value.wax:3:6: error: This expression has type 'f32' but is expected to have type 'f64'.
+  hole-value.wax:9:6: error: This expression has type '&u' but is expected to have type '&s'.
+  hole-value.wax:13:6: error: This expression has type '&any' but is expected to have type '&extern'.
+  [128]
+
+A reference is checked up to nullability, and a bottom ascription not at all:
+the decompiler states an instruction's non-null type over a nullable value,
+and pins '(_ : &?none)' under a conditional annotation over a value of any
+hierarchy. (Neither exception looks at the consumer, so a lie a consumer does
+depend on, a nullable value returned as '(_ : &any)', still passes the check.)
+
+  $ cat > hole-literal.wax <<'WAX'
+  > fn f() -> f32 {
+  >     1;
+  >     (_ : f64) as f32
+  > }
+  > fn g(x: &?any) -> i32 {
+  >     x;
+  >     !(_ : &any)
+  > }
+  > fn h(x: &?extern) -> i32 {
+  >     x;
+  >     !(_ : &?none)
+  > }
+  > WAX
+  $ wax hole-literal.wax -f wat
+  (func $f (result f32) (f64.const 1) (f32.demote_f64))
+  (func $g (param $x anyref) (result i32) (local.get $x) (ref.is_null))
+  (func $h (param $x externref) (result i32) (local.get $x) (ref.is_null))
