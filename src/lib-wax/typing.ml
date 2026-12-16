@@ -3930,12 +3930,13 @@ let check_type ctx i ty =
    - A bottom ascription ([&?none] and kin) is the claim-free pin whose hole
      reads, under an unequal conditional annotation, the polymorphic floor in
      one configuration and a value of another hierarchy in another, under a
-     consumer that takes it anyway: [ref.is_null] any reference, and [ref.eq]
-     even a non-[eq] one in the configuration that does not reach it (see the
-     [RefEq] case of [From_wasm]). It is checked only where its hierarchy
-     matters (a cast) or its type is passed on.
-   The value of a drop, [ref.is_null] or [ref.eq] is not passed on, so it
-   takes the default demand.
+     consumer that takes it anyway, such as [ref.is_null]. It is checked only
+     where its hierarchy matters (a cast, [ref.eq], which needs an [eq]
+     reference) or its type is passed on. The decompiler's [ref.eq] pins (see
+     the [RefEq] case of [From_wasm]) leave the residual to the branches that
+     consume it, so their hole reads the polymorphic floor.
+   A conversion to the other hierarchy's top passes its operand's nullability
+   on, so it carries the demand of its own consumer ([is_converted_hole]).
    A polymorphic, bottom-reference, null or poisoned value is left alone, so
    it is not pinned. *)
 let check_ascribed_hole ctx ~location ~demand value ty =
@@ -3973,11 +3974,18 @@ let check_ascribed_hole ctx ~location ~demand value ty =
           ~expected
       in
       let default () = top = None && not (fits (nullable heap)) in
+      let cast () = not (fits (nullable (Option.value ~default:heap top))) in
       match demand with
       | Hole_default -> if default () then report ty
-      | Hole_cast ->
-          if not (fits (nullable (Option.value ~default:heap top))) then
+      | Hole_eq ->
+          if default () || (top <> None && not (fits (nullable Eq))) then
             report ty
+      | Hole_cast -> if cast () then report ty
+      | Hole_non_null ->
+          let nullable =
+            match r with Ref { nullable; _ } -> nullable | _ -> false
+          in
+          if cast () || nullable then report ty
       | Hole_bound -> if not (fits t) then report ty
       | Hole_expected expected -> (
           if default () then report ty
@@ -3992,16 +4000,48 @@ let check_ascribed_hole ctx ~location ~demand value ty =
           Error.expression_type_mismatch ctx.diagnostics ~location
             ~provided:value ~expected:ty
 
+(* Whether [i] converts an ascribed hole to a non-null [&any] or [&extern]
+   across hierarchies: [any.convert_extern] or [extern.convert_any] alone,
+   which keeps its operand's nullability (a same-hierarchy cast is a
+   [ref.cast], whose non-null target holds by itself). *)
+let is_converted_hole (i : _ instr) =
+  match i.desc with
+  | Cast
+      ( {
+          desc = Cast ({ desc = Hole; _ }, Ascribed (Ref { typ = source; _ }));
+          _;
+        },
+        Valtype (Ref { typ = target; nullable = false }) ) -> (
+      match (source, target) with
+      | (Extern | NoExtern), Any -> true
+      | (Any | Eq | I31 | Struct | Array | None_ | Type _ | Exact _), Extern ->
+          true
+      | _ -> false)
+  | _ -> false
+
 (* Run [m], the typing of [operand], with [demand] on the value of [operand]
    when it is itself an ascribed hole (see [check_ascribed_hole]). An outer
    consumer's demand stands: the hole is its operand. *)
 let with_hole_demand ctx demand (operand : _ instr) m st =
+  let set demand =
+    ctx.hole_demand := demand;
+    Fun.protect
+      ~finally:(fun () -> ctx.hole_demand := Hole_default)
+      (fun () -> m st)
+  in
   match (operand.desc, !(ctx.hole_demand)) with
-  | Cast ({ desc = Hole; _ }, Ascribed _), Hole_default ->
-      ctx.hole_demand := demand;
-      Fun.protect
-        ~finally:(fun () -> ctx.hole_demand := Hole_default)
-        (fun () -> m st)
+  | Cast ({ desc = Hole; _ }, Ascribed _), Hole_default -> set demand
+  (* A conversion keeps its operand's nullability, which its non-null type
+     then passes on. *)
+  | _, Hole_default when is_converted_hole operand -> (
+      match demand with
+      | Hole_bound -> set Hole_non_null
+      | Hole_expected expected -> (
+          match Cell.get expected with
+          | Valtype { internal = Ref { nullable = false; _ }; _ } ->
+              set Hole_non_null
+          | _ -> m st)
+      | _ -> m st)
   | _ -> m st
 
 (* [standalone_valtype] is context-independent (its only reference result is the
@@ -6523,7 +6563,8 @@ and instruction_typed ctx i : _ hole_st -> _ hole_st * (_ array * _) instr =
       in
       return_statement i (Return i') [||]
   | Sequence l ->
-      let* l' = instructions ctx l in
+      (* Each value goes to the stack at its own type. *)
+      let* l' = instructions ~demand:Hole_bound ctx l in
       return_statement i (Sequence l')
         (Array.map (expression_type ctx) (Array.of_list l'))
   | Select (i1, i2, i3) ->
@@ -7759,8 +7800,13 @@ and type_arith ctx i =
      unary ([-a], [a as i64]) form. *)
   match i.desc with
   | BinOp (op, i1, i2) ->
-      let* i1' = typed ctx i1 in
-      let* i2' = typed ctx i2 in
+      let operand i =
+        match op.desc with
+        | Eq | Ne -> with_hole_demand ctx Hole_eq i (typed ctx i)
+        | _ -> typed ctx i
+      in
+      let* i1' = operand i1 in
+      let* i2' = operand i2 in
       (* Snapshot BEFORE the arms below: they unify an [Error] operand cell onto
          the other operand's type (recovery), which erases the poison. *)
       let poisoned_operand =
@@ -10714,6 +10760,9 @@ and type_simd_free_intrinsic_call ctx i func ns (name : Ast.ident) args =
 and check_instruction ctx expected (i : location instr) =
   match i.desc with
   | Cast ({ desc = Hole; _ }, Ascribed _)
+  | Cast
+      ( { desc = Cast ({ desc = Hole; _ }, Ascribed _); _ },
+        Valtype (Ref { typ = Any | Extern; nullable = false }) )
     when match Cell.get expected with Valtype _ -> true | _ -> false ->
       with_hole_demand ctx (Hole_expected expected) i
         (check_instruction_typed ctx expected i)

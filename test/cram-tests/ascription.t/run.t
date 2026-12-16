@@ -135,8 +135,10 @@ ascribed type:
 
 A reference is further checked by what its consumer demands. Where the
 ascribed type is passed on (a result, an argument, a binding, the stack, a
-branch, a thrown value, a '?:' branch), the value must fit it, nullability
-included; a cast needs the hierarchy of a bottom ascription:
+branch, a thrown value, a '?:' branch, a tuple), the value must fit it,
+nullability included, as must the operand of a conversion to '&any' or
+'&extern' whose result is passed on as non-null; a cast needs the hierarchy
+of a bottom ascription, and '==' an 'eq' reference under one:
 
   $ cat > hole-passed.wax <<'WAX'
   > fn f(x: &?any) -> &any {
@@ -168,6 +170,21 @@ included; a cast needs the hierarchy of a bottom ascription:
   >     x;
   >     c ? (_ : &any) : y
   > }
+  > fn p(x: &?any, c: i32) -> &any {
+  >     'l: do &any {
+  >         x;
+  >         br_if 'l ((_ : &any), c);
+  >         unreachable
+  >     }
+  > }
+  > fn q(x: &?extern) -> &any {
+  >     x;
+  >     (_ : &extern) as &any
+  > }
+  > fn r(x: &?extern, y: &?eq) -> i32 {
+  >     x;
+  >     (_ : &?none) == y
+  > }
   > WAX
   $ wax check --error-format short hole-passed.wax
   hole-passed.wax:3:6: error: This expression has type '&?any' but is expected to have type '&any'.
@@ -176,12 +193,15 @@ included; a cast needs the hierarchy of a bottom ascription:
   hole-passed.wax:18:16: error: This expression has type '&?any' but is expected to have type '&any'.
   hole-passed.wax:24:14: error: This expression has type '&?any' but is expected to have type '&any'.
   hole-passed.wax:28:10: error: This expression has type '&?any' but is expected to have type '&any'.
+  hole-passed.wax:33:20: error: This expression has type '&?any' but is expected to have type '&any'.
+  hole-passed.wax:39:6: error: This expression has type '&?extern' but is expected to have type '&extern'.
+  hole-passed.wax:43:6: error: This expression has type '&?extern' but is expected to have type '&?none'.
   [128]
 
 Elsewhere nullability is not compared, as an access, a call or a conversion
 takes a nullable reference and the decompiler states its non-null type over
-one; nor is a bottom ascription under '!' or '==', which the decompiler pins
-under a conditional annotation over a value of any hierarchy:
+one; nor is a bottom ascription under '!', which the decompiler pins under a
+conditional annotation over a value of any hierarchy:
 
   $ cat > hole-literal.wax <<'WAX'
   > fn f() -> f32 {
@@ -203,6 +223,10 @@ under a conditional annotation over a value of any hierarchy:
   >     x;
   >     (_ : &?noextern) as &extern
   > }
+  > fn n(x: &?extern) {
+  >     x;
+  >     _ = (_ : &extern) as &any;
+  > }
   > WAX
   $ wax hole-literal.wax -f wat
   (func $f (result f32) (f64.const 1) (f32.demote_f64))
@@ -218,3 +242,4 @@ under a conditional annotation over a value of any hierarchy:
     (local.get $x)
     (ref.cast (ref extern))
   )
+  (func $n (param $x externref) (local.get $x) (drop (any.convert_extern)))
