@@ -1,0 +1,8 @@
+type s = { };
+fn f() {
+    {s| .. };
+    null;
+    #[if(p)] { _ = _; }
+    _ = _ as &extern;
+    unreachable;
+}

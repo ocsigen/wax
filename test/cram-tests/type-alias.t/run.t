@@ -1204,10 +1204,12 @@ unresolved reports the operation, rather than a mismatch in the lowered module.
   )
 
 So does any operation whose instruction its operands' types pick: a method on
-a value, a store, a compound assignment, a conversion. The operands need not
-have an alias: a constant declared with a different type in each branch is
-reported too, as is a literal passed to a function declared that way. Written
-in the branches of a conditional, the same operation converts.
+a value, a store, a compound assignment, a conversion, a cast of a reference
+that the alias puts in a different hierarchy in each configuration. The
+operands need not have an alias: a constant declared with a different type in
+each branch is reported too, as is a literal passed to a function declared
+that way. Written in the branches of a conditional, the same operation
+converts.
 
   $ wax -f wat op-method.wax
   Error:
@@ -1266,6 +1268,34 @@ in the branches of a conditional, the same operation converts.
     Write it in the branches of a conditional, or resolve the conditionals with
     -D.
   [128]
+  $ wax -f wat op-hierarchy.wax
+  Error:
+    This operation is on a value of the type alias 'r' and has no single
+    WebAssembly form: the alias stands for different types under a conditional
+    annotation.
+   ──➤  op-hierarchy.wax:3:29
+  1 │ #[if(p)] { type r = &eq; } #[else] { type r = &extern; }
+  2 │ type cell = { value: i32 };
+  3 │ fn g(x: r) -> i32 { return (x as &cell).value; }
+    ·                             ^^^^^^^^^^
+  4 │ 
+  Hint:
+    Write it in the branches of a conditional, or resolve the conditionals with
+    -D.
+  [128]
+
+A null takes the hierarchy of the cast it meets, so a cast of either a struct
+or a null converts.
+
+  $ wax -f wat op-hierarchy-null.wax
+  (type $s (struct))
+  (func $f
+    (struct.new_default $s)
+    (ref.null none)
+    (@if $p (@then (drop)))
+    (drop (extern.convert_any))
+    (unreachable)
+  )
   $ wax -f wat op-unaliased.wax
   Error:
     This operation has no single WebAssembly form: its operands have different
