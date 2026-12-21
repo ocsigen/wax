@@ -18,13 +18,21 @@ module Cell : sig
   type 'a t
 
   val make : 'a -> 'a t
+
+  val make_shared : 'a -> 'a t
+  (** A constant cell many nodes hold: [merge] and [set] leave its value
+      unchanged, so a value unified with it cannot retype them all. *)
+
   val get : 'a t -> 'a
 
   val merge : 'a t -> 'a t -> 'a -> unit
-  (** [merge a b v] unions [a] and [b] and sets the shared root to [v]. *)
+  (** [merge a b v] unions [a] and [b] and sets the shared root to [v]. A
+      {!make_shared} cell is not linked: it keeps its value, and the other cell
+      takes [v]. *)
 
   val set : 'a t -> 'a -> unit
-  (** [set t v] overwrites the value at [t]'s root with [v]. *)
+  (** [set t v] overwrites the value at [t]'s root with [v], unless that root is
+      a {!make_shared} cell. *)
 end
 
 module Internal = Wax_wasm.Types.Internal
@@ -165,6 +173,8 @@ val f64_valtype : inferred_valtype
 
 val valtype_cell : inferred_valtype -> inferred_type Cell.t
 (** [valtype_cell v] wraps a fully resolved value type in a fresh cell. *)
+
+(** The numeric types, as {!Cell.make_shared} cells. *)
 
 val i32_cell : inferred_type Cell.t
 val i64_cell : inferred_type Cell.t

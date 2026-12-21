@@ -205,6 +205,11 @@ grammar keeps none, and both are versioned independently of the toolchain.
   `wax check` but compiled to invalid Wasm; they are now rejected. A literal
   there takes the ascribed type, so `1; (_ : f64)` now compiles to an `f64`
   constant instead of an invalid `i32` one.
+- An operation on a value of a type alias and a number such as the result
+  of `!`, as in `f() | !y`, no longer gives that alias to every such number
+  in the module. A module whose aliases stand for the same type in every
+  configuration could be rejected when converted unresolved, as having a
+  block with no single WebAssembly form.
 - An active element segment whose element type does not fit its table's,
   such as `&?func` elements for a `&func` table, is now rejected. It used to
   pass `wax check`.

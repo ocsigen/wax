@@ -23,9 +23,14 @@ end
 
 module Cell = struct
   type 'a state = Link of 'a t | Root of 'a
-  and 'a t = { mutable state : 'a state }
 
-  let make v = { state = Root v }
+  (* A [shared] cell is a constant many nodes hold ([i32_cell] and kin): it is
+     never linked into another class and its value never changes, so unifying
+     a value with it cannot retype every other node that holds it. *)
+  and 'a t = { mutable state : 'a state; shared : bool }
+
+  let make v = { state = Root v; shared = false }
+  let make_shared v = { state = Root v; shared = true }
 
   (* The root of [node]'s class, compressing the path to it as a side effect:
      every link followed is repointed straight at the root. *)
@@ -44,10 +49,17 @@ module Cell = struct
     | Root v -> v
     | Link _ -> assert false
 
+  (* A shared root keeps its value, and the other class takes [new_val] without
+     being linked to it. *)
   let merge t1 t2 new_val =
     let root1 = representative t1 in
     let root2 = representative t2 in
-    if root1 == root2 then root1.state <- Root new_val
+    let update root = if not root.shared then root.state <- Root new_val in
+    if root1 == root2 then update root1
+    else if root1.shared || root2.shared then begin
+      update root1;
+      update root2
+    end
     else begin
       root1.state <- Link root2;
       root2.state <- Root new_val
@@ -55,7 +67,7 @@ module Cell = struct
 
   let set t new_val =
     let root = representative t in
-    root.state <- Root new_val
+    if not root.shared then root.state <- Root new_val
 end
 
 module Internal = Wax_wasm.Types.Internal
@@ -232,7 +244,7 @@ let f64_valtype =
 
 (* Wrap a (fully resolved) value type in a fresh cell. *)
 let valtype_cell v = Cell.make (Valtype v)
-let i32_cell = valtype_cell i32_valtype
-let i64_cell = valtype_cell i64_valtype
-let f32_cell = valtype_cell f32_valtype
-let f64_cell = valtype_cell f64_valtype
+let i32_cell = Cell.make_shared (Valtype i32_valtype)
+let i64_cell = Cell.make_shared (Valtype i64_valtype)
+let f32_cell = Cell.make_shared (Valtype f32_valtype)
+let f64_cell = Cell.make_shared (Valtype f64_valtype)

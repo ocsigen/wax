@@ -1714,3 +1714,37 @@ in both.
       (@then (return (i64.add (local.get $x) (local.get $x))))
       (@else (return (i32.add (local.get $x) (local.get $x)))))
   )
+
+Typing a value of an alias retypes no unrelated value: an operator joining
+one with the result of a '!' used to give every later '!' in the module that
+alias, in one configuration's run and not the other, so the block below had
+no single form (fuzz finding):
+
+  $ cat > shared-type.wax <<'WAX'
+  > #[if(c)]
+  > {
+  >     type a = i32;
+  > }
+  > #[else]
+  > {
+  >     type a = i32;
+  > }
+  > fn h(x: &?any) {
+  >     _ = do { !x };
+  > }
+  > fn f() -> a {
+  >     unreachable;
+  > }
+  > fn k(y: &?any) -> i32 {
+  >     f() | !y
+  > }
+  > WAX
+  $ wax -f wat shared-type.wax
+  (@if $c (@then (@type $a i32)) (@else (@type $a i32)))
+  (func $h (param $x anyref)
+    (drop (block (result i32) (ref.is_null (local.get $x))))
+  )
+  (func $f (result (@type $a)) (unreachable))
+  (func $k (param $y anyref) (result i32)
+    (i32.or (call $f) (ref.is_null (local.get $y)))
+  )
