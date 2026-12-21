@@ -179,11 +179,6 @@ type hole_demand =
       (** Checked against this expected type: the value must fit it too. *)
   | Hole_bound
       (** Bound to a local, or left on the stack, at the ascribed type. *)
-  | Hole_non_null
-      (** The operand of a conversion to a non-null [&any] or [&extern] whose
-          result is passed on where a non-null reference is required: as for
-          [Hole_cast], and the value must be non-null, as the conversion keeps
-          its nullability. *)
   | Hole_cast  (** The operand of a cast, a type test or a conversion. *)
 
 type module_context = {

@@ -136,9 +136,9 @@ ascribed type:
 A reference is further checked by what its consumer demands. Where the
 ascribed type is passed on (a result, an argument, a binding, the stack, a
 branch, a thrown value, a '?:' branch, a tuple), the value must fit it,
-nullability included, as must the operand of a conversion to '&any' or
-'&extern' whose result is passed on as non-null; a cast needs the hierarchy
-of a bottom ascription, and '==' an 'eq' reference under one:
+nullability included; a conversion to '&any' or '&extern' keeps the value's
+nullability, whatever the ascription states; a cast needs the hierarchy of a
+bottom ascription, and '==' an 'eq' reference under one:
 
   $ cat > hole-passed.wax <<'WAX'
   > fn f(x: &?any) -> &any {
@@ -194,7 +194,7 @@ of a bottom ascription, and '==' an 'eq' reference under one:
   hole-passed.wax:24:14: error: This expression has type '&?any' but is expected to have type '&any'.
   hole-passed.wax:28:10: error: This expression has type '&?any' but is expected to have type '&any'.
   hole-passed.wax:33:20: error: This expression has type '&?any' but is expected to have type '&any'.
-  hole-passed.wax:39:6: error: This expression has type '&?extern' but is expected to have type '&extern'.
+  hole-passed.wax:39:5: error: This expression has type '&?any' but is expected to have type '&any'.
   hole-passed.wax:43:6: error: This expression has type '&?extern' but is expected to have type '&?none'.
   [128]
 
@@ -243,3 +243,27 @@ conditional annotation over a value of any hierarchy:
     (ref.cast (ref extern))
   )
   (func $n (param $x externref) (local.get $x) (drop (any.convert_extern)))
+
+The decompiler pins a conversion source non-null over whatever the hole reads,
+here a nullable value of a conditional alias type in dead code: the result is
+then nullable, as the source's is, and the module round-trips (fuzz finding):
+
+  $ cat > convert-pin.wat <<'WAT'
+  > (@if $c
+  >   (@then (@type $a externref))
+  >   (@else (@type $a externref)))
+  > (func $f (result i32 (@type $a)) (i32.const 0) (ref.null extern))
+  > (func $g (result i32 anyref)
+  >   (block $l
+  >     (br $l)
+  >     (call $f)
+  >     (any.convert_extern)
+  >     (nop)
+  >     (return))
+  >   (i32.const 0)
+  >   (ref.null any))
+  > WAT
+  $ wax -i wat -f wax convert-pin.wat -o convert-pin.wax && grep 'as &any' convert-pin.wax
+          (_ : &extern) as &any;
+  $ wax -D c=true convert-pin.wax -f wat | grep -c any.convert_extern
+  1

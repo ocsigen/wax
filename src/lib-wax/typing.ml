@@ -3935,8 +3935,9 @@ let check_type ctx i ty =
      reference) or its type is passed on. The decompiler's [ref.eq] pins (see
      the [RefEq] case of [From_wasm]) leave the residual to the branches that
      consume it, so their hole reads the polymorphic floor.
-   A conversion to the other hierarchy's top passes its operand's nullability
-   on, so it carries the demand of its own consumer ([is_converted_hole]).
+   A conversion to the other hierarchy's top keeps the nullability of the
+   value, which its result type then states (the [Cast] case of
+   [type_cast]).
    A polymorphic, bottom-reference, null or poisoned value is left alone, so
    it is not pinned. *)
 let check_ascribed_hole ctx ~location ~demand value ty =
@@ -3981,11 +3982,6 @@ let check_ascribed_hole ctx ~location ~demand value ty =
           if default () || (top <> None && not (fits (nullable Eq))) then
             report ty
       | Hole_cast -> if cast () then report ty
-      | Hole_non_null ->
-          let nullable =
-            match r with Ref { nullable; _ } -> nullable | _ -> false
-          in
-          if cast () || nullable then report ty
       | Hole_bound -> if not (fits t) then report ty
       | Hole_expected expected -> (
           if default () then report ty
@@ -4000,10 +3996,10 @@ let check_ascribed_hole ctx ~location ~demand value ty =
           Error.expression_type_mismatch ctx.diagnostics ~location
             ~provided:value ~expected:ty
 
-(* Whether [i] converts an ascribed hole to a non-null [&any] or [&extern]
-   across hierarchies: [any.convert_extern] or [extern.convert_any] alone,
-   which keeps its operand's nullability (a same-hierarchy cast is a
-   [ref.cast], whose non-null target holds by itself). *)
+(* Whether [i] converts an ascribed hole to [&any] or [&extern] across
+   hierarchies: [any.convert_extern] or [extern.convert_any] alone, which
+   keeps the nullability of the value the hole stands for (a same-hierarchy
+   cast is a [ref.cast], whose non-null target holds by itself). *)
 let is_converted_hole (i : _ instr) =
   match i.desc with
   | Cast
@@ -4011,7 +4007,7 @@ let is_converted_hole (i : _ instr) =
           desc = Cast ({ desc = Hole; _ }, Ascribed (Ref { typ = source; _ }));
           _;
         },
-        Valtype (Ref { typ = target; nullable = false }) ) -> (
+        Valtype (Ref { typ = target; _ }) ) -> (
       match (source, target) with
       | (Extern | NoExtern), Any -> true
       | (Any | Eq | I31 | Struct | Array | None_ | Type _ | Exact _), Extern ->
@@ -4031,17 +4027,6 @@ let with_hole_demand ctx demand (operand : _ instr) m st =
   in
   match (operand.desc, !(ctx.hole_demand)) with
   | Cast ({ desc = Hole; _ }, Ascribed _), Hole_default -> set demand
-  (* A conversion keeps its operand's nullability, which its non-null type
-     then passes on. *)
-  | _, Hole_default when is_converted_hole operand -> (
-      match demand with
-      | Hole_bound -> set Hole_non_null
-      | Hole_expected expected -> (
-          match Cell.get expected with
-          | Valtype { internal = Ref { nullable = false; _ }; _ } ->
-              set Hole_non_null
-          | _ -> m st)
-      | _ -> m st)
   | _ -> m st
 
 (* [standalone_valtype] is context-independent (its only reference result is the
@@ -8424,6 +8409,21 @@ and type_cast ?(pin = false) ctx i =
         (* Intercepted by the dedicated arm above. *)
         | Ascribed _ -> assert false
       in
+      (* A conversion of an ascribed hole keeps the nullability of the value
+         the hole stands for, which the ascription need not state: a
+         decompiled conversion source is pinned non-null over whatever it
+         reads (see [check_ascribed_hole]). *)
+      let* value = peek_parameter in
+      let target_valtype =
+        match (target_valtype, value) with
+        | Some (Ref ({ nullable = false; _ } as r)), Some value
+          when is_converted_hole i -> (
+            match Cell.get value with
+            | Valtype { internal = Ref { nullable = true; _ }; _ } ->
+                Some (Ref { r with nullable = true })
+            | _ -> target_valtype)
+        | _ -> target_valtype
+      in
       (* A continuation carries no RTT, so there is no [ref.cast] into a
          continuation type: [as &k] with a continuation target is a
          compile-time ascription, accepted (below) exactly when it lowers to
@@ -10760,9 +10760,6 @@ and type_simd_free_intrinsic_call ctx i func ns (name : Ast.ident) args =
 and check_instruction ctx expected (i : location instr) =
   match i.desc with
   | Cast ({ desc = Hole; _ }, Ascribed _)
-  | Cast
-      ( { desc = Cast ({ desc = Hole; _ }, Ascribed _); _ },
-        Valtype (Ref { typ = Any | Extern; nullable = false }) )
     when match Cell.get expected with Valtype _ -> true | _ -> false ->
       with_hole_demand ctx (Hole_expected expected) i
         (check_instruction_typed ctx expected i)
