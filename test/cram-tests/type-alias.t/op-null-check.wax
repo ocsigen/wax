@@ -1,0 +1,2 @@
+#[if(p)] { type r = &extern; } #[else] { type r = &?extern; }
+fn g(x: r) -> &any { return x as &any; }

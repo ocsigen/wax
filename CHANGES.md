@@ -173,12 +173,15 @@ grammar keeps none, and both are versioned independently of the toolchain.
   WebAssembly form", at the whole operation. It used to fail with a type
   mismatch against a type the code never wrote. This covers the operators,
   compound assignments, numeric conversions, methods such as `x.sqrt()`, and
-  memory stores, with or without an alias, and a cast `x as &t` of a value
-  that is an `extern` reference in some configurations only, which the cast
-  converts in those only. A literal whose type differs between configurations
-  is reported the same way when no alias says so, for instance one passed to a
-  function declared with an `i64` parameter in one branch and an `i32` one in
-  the other.
+  memory stores, with or without an alias, and a cast of a value whose
+  instructions differ between configurations: `x as &t` where `x` is an
+  `extern` reference in some configurations only (it is converted there), `x
+  as &any` where a non-null `x` is nullable in some (its result is checked
+  there), `x as i32_s` where `x` is an `&i31` in some (it needs no `ref.cast`
+  there). A literal whose type differs between configurations is reported the
+  same way when no alias says so, for instance one passed to a function
+  declared with an `i64` parameter in one branch and an `i32` one in the
+  other.
 - The same goes for a block whose result type is left unwritten, a local or
   global declared without a type, or a selection `c ? a : b` of references,
   when the type it gets differs between configurations and no alias names it:

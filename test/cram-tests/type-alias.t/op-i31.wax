@@ -1,0 +1,2 @@
+#[if(p)] { type r = &i31; } #[else] { type r = &eq; }
+fn g(x: r) -> i32 { return x as i32_s; }

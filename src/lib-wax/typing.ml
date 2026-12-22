@@ -15096,7 +15096,7 @@ let record_configuration_forms ctx tbl typed_fields =
     | _ -> ()
   in
   (* The cells of the [null] literals: what a [null] meets settles its
-     hierarchy, a cast its own, so it does not tell what the cast is on. Only
+     type, a cast its own, so it does not tell what the cast is on. Only
      a hole, standing for a value of a statement, brings one to a cast
      differently in each configuration. *)
   let nulls = ref [] in
@@ -15108,28 +15108,58 @@ let record_configuration_forms ctx tbl typed_fields =
     typed_fields;
   (* An operand's type as the lowering sees it: a number's type, or just
      [ref], as no instruction picked by an operand's type tells references
-     apart, except a cast's ([hierarchy]): it converts an operand of the other
-     hierarchy ([any.convert_extern], [extern.convert_any]). [None] when it
-     has none (unreachable code, or a [null] a cast operates on). *)
-  let operand_key ~hierarchy (e : _ instr) =
+     apart (but a cast's, see [cast_key]). [None] when it has none
+     (unreachable code). *)
+  let operand_key (e : _ instr) =
+    match fst e.info with
+    | [| cell |] -> (
+        match Cell.get cell with
+        | Valtype { typ; _ } -> (
+            match unalias ctx.type_context typ with
+            | Ref _ -> Some "ref"
+            | t -> Some (Output.valtype_string t))
+        | _ -> None)
+    | _ -> None
+  in
+  (* The operand of a cast to [target], as its lowering sees it: the cast
+     converts an operand of the other hierarchy ([any.convert_extern],
+     [extern.convert_any]), null-checks a nullable [extern] one cast to a
+     non-null [&any], and takes an [i31] one to a number without a [ref.cast].
+     [None] for a [null], which the cast settles to its own type. *)
+  let cast_key (target : casttype) (e : _ instr) =
     match fst e.info with
     | [| cell |] -> (
         match Cell.get cell with
         | Valtype { typ; _ } -> (
             match unalias ctx.type_context typ with
             | Ref _
-              when hierarchy
-                   &&
-                   match e.desc with
+              when match e.desc with
                    | Null -> true
                    | Hole -> List.memq cell !nulls
                    | _ -> false ->
                 None
-            | Ref { typ = heap; _ } when hierarchy -> (
-                match top_heap_type ctx heap with
-                | Some Extern -> Some "ref extern"
-                | Some _ | None -> Some "ref")
-            | Ref _ -> Some "ref"
+            | Ref { typ = heap; nullable } ->
+                let extern = top_heap_type ctx heap = Some Extern in
+                let null_checked =
+                  extern && nullable
+                  &&
+                  match target with
+                  | Valtype t -> (
+                      match unalias ctx.type_context t with
+                      | Ref { typ = Any; nullable = false } -> true
+                      | _ -> false)
+                  | _ -> false
+                in
+                let i31 =
+                  match (target, heap) with
+                  | Signedtype _, I31 -> true
+                  | _ -> false
+                in
+                Some
+                  (String.concat " "
+                     (("ref" :: (if extern then [ "extern" ] else []))
+                     @ (if null_checked then [ "null" ] else [])
+                     @ if i31 then [ "i31" ] else []))
             | t -> Some (Output.valtype_string t))
         | _ -> None)
     | _ -> None
@@ -15149,8 +15179,8 @@ let record_configuration_forms ctx tbl typed_fields =
     | Hole, [| cell |] -> List.memq cell !(ctx.polymorphic_values)
     | _ -> false
   in
-  let operation ?(hierarchy = false) (l : location) operands =
-    let keys = List.map (operand_key ~hierarchy) operands in
+  let operation ?(key = operand_key) (l : location) operands =
+    let keys = List.map key operands in
     if
       operands <> []
       && (not (List.for_all polymorphic operands))
@@ -15251,8 +15281,8 @@ let record_configuration_forms ctx tbl typed_fields =
          address). *)
       | BinOp (_, a, b), _ -> operation l [ a; b ]
       | UnOp (_, a), _ | Set (_, Some _, a), _ -> operation l [ a ]
-      | Cast (a, (Valtype _ | Signedtype _)), _ ->
-          operation ~hierarchy:true l [ a ]
+      | Cast (a, ((Valtype _ | Signedtype _) as target)), _ ->
+          operation ~key:(cast_key target) l [ a ]
       | Call ({ desc = StructGet (recv, meth); _ }, args), _ -> (
           match fst recv.info with
           | [| _ |] -> operation l [ recv ]

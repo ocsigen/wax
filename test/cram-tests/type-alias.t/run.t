@@ -1205,11 +1205,11 @@ unresolved reports the operation, rather than a mismatch in the lowered module.
 
 So does any operation whose instruction its operands' types pick: a method on
 a value, a store, a compound assignment, a conversion, a cast of a reference
-that the alias puts in a different hierarchy in each configuration. The
-operands need not have an alias: a constant declared with a different type in
-each branch is reported too, as is a literal passed to a function declared
-that way. Written in the branches of a conditional, the same operation
-converts.
+whose instructions depend on whether it is an extern reference, a nullable
+one, or an i31 one, when that differs between configurations. The operands
+need not have an alias: a constant declared with a different type in each
+branch is reported too, as is a literal passed to a function declared that
+way. Written in the branches of a conditional, the same operation converts.
 
   $ wax -f wat op-method.wax
   Error:
@@ -1279,6 +1279,34 @@ converts.
   3 │ fn g(x: r) -> i32 { return (x as &cell).value; }
     ·                             ^^^^^^^^^^
   4 │ 
+  Hint:
+    Write it in the branches of a conditional, or resolve the conditionals with
+    -D.
+  [128]
+  $ wax -f wat op-null-check.wax
+  Error:
+    This operation is on a value of the type alias 'r' and has no single
+    WebAssembly form: the alias stands for different types under a conditional
+    annotation.
+   ──➤  op-null-check.wax:2:29
+  1 │ #[if(p)] { type r = &extern; } #[else] { type r = &?extern; }
+  2 │ fn g(x: r) -> &any { return x as &any; }
+    ·                             ^^^^^^^^^
+  3 │ 
+  Hint:
+    Write it in the branches of a conditional, or resolve the conditionals with
+    -D.
+  [128]
+  $ wax -f wat op-i31.wax
+  Error:
+    This operation is on a value of the type alias 'r' and has no single
+    WebAssembly form: the alias stands for different types under a conditional
+    annotation.
+   ──➤  op-i31.wax:2:28
+  1 │ #[if(p)] { type r = &i31; } #[else] { type r = &eq; }
+  2 │ fn g(x: r) -> i32 { return x as i32_s; }
+    ·                            ^^^^^^^^^^
+  3 │ 
   Hint:
     Write it in the branches of a conditional, or resolve the conditionals with
     -D.
