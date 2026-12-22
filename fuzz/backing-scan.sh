@@ -180,6 +180,16 @@ sym Rv128  "v128.not"
 # representative for it.
 sym Rnn    "ref.as_non_null"
 sym Radapt "select"
+# A value of a CONDITIONAL ALIAS ([\$a] is [externref] in both branches, so
+# the module stays valid in each configuration), under an [i64] so that the
+# call is a statement and what reads its value a hole. Every other entry has a
+# concrete type, so no cell ever had the typer check a pin against an
+# alias-typed backing: a pin stated non-null over this nullable call result
+# was rejected on the way back to Wax (the 2026-12-20 nightly COND_ROUNDTRIP,
+# fixed in 9ed35cf63c; [Ralias+cvtk] is its cell), and only the nightly
+# campaigns saw it. The template declares the alias and [\$fa] only for the
+# cells that call it.
+sym Ralias "call \$fa"
 sym Vmulti "call \$f2"
 sym VmultiRE "call \$f3"
 sym VmultiRC "call_ref \$ft3"
@@ -244,6 +254,11 @@ rdr cvt    "any.convert_extern" "any.convert_extern|drop"
 # source and the any-source direction — the one an adaptive [&?any] null
 # backs — went untested.
 rdr cvtx   "extern.convert_any"  "extern.convert_any|drop"
+# A convert whose value is the statement's own, not dropped: the trailing
+# [unreachable] absorbs it. A statement binds its value in full, where [_ =]
+# checks a pin leniently, so only this reader holds a converted pin to what
+# its ascription states (see [Ralias]).
+rdr cvtk   "any.convert_extern" "any.convert_extern"
 rdr test   "ref.test"           "ref.test (ref null \$s)|drop"
 # A dead [ref.cast] is BY DESIGN absorbed on the round trip (its hole
 # reconnects, or its bottom-sprung pin folds; the compiler-cast family the
@@ -290,10 +305,16 @@ template() { # $1 = |-separated instruction list
   # pipeline here ran three processes for each of the grid's cells, the ~two
   # thirds that are skipped included.
   # The text goes out through builtins, not [cat]: a process per cell again.
-  local body text
+  local body text alias=
   body="    ${1//|/$'\n'    }"
+  case "$1" in
+  *'$fa'*)
+    alias='
+  (@if $dbg (@then (@type $a externref)) (@else (@type $a externref)))
+  (func $fa (result i64 (@type $a)) (i64.const 1) (ref.null extern))' ;;
+  esac
   IFS= read -r -d '' text <<EOF || true
-(module
+(module$alias
   (type \$s (struct (field (mut i64))))
   (memory 1 1 shared)
   (elem declare func \$f)
